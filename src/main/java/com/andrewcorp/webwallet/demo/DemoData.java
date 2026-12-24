@@ -207,86 +207,12 @@ public class DemoData {
     private List<TransactionRequest> oneOffs(LocalDate today, Names names, Long card, Long cash, Long usd, Long debts) {
         List<TransactionRequest> list = new ArrayList<>();
         String person = names.text("demo.person");
-        list.add(new TransactionRequest(
-                TransactionType.TRANSFER,
-                today.minusDays(40),
-                cash,
-                new BigDecimal("2000"),
-                debts,
-                new BigDecimal("2000"),
-                null,
-                null,
-                null,
-                null,
-                null,
-                person,
-                null,
-                null,
-                null));
-        list.add(new TransactionRequest(
-                TransactionType.TRANSFER,
-                today.minusDays(12),
-                debts,
-                new BigDecimal("1000"),
-                cash,
-                new BigDecimal("1000"),
-                null,
-                null,
-                null,
-                null,
-                null,
-                person,
-                null,
-                null,
-                null));
-        list.add(new TransactionRequest(
-                TransactionType.EXPENSE,
-                today.minusDays(20),
-                usd,
-                new BigDecimal("49.99"),
-                null,
-                null,
-                null,
-                null,
-                names.category("subscriptions"),
-                null,
-                null,
-                "Steam",
-                null,
-                null,
-                null));
-        list.add(new TransactionRequest(
-                TransactionType.EXPENSE,
-                today.minusDays(33),
-                card,
-                new BigDecimal("1500"),
-                null,
-                null,
-                null,
-                null,
-                names.category("donations"),
-                null,
-                null,
-                null,
-                names.text("demo.comment.gift"),
-                null,
-                null));
-        list.add(new TransactionRequest(
-                TransactionType.INCOME,
-                today.minusDays(27),
-                card,
-                new BigDecimal("500"),
-                null,
-                null,
-                null,
-                null,
-                names.category("interest"),
-                null,
-                null,
-                null,
-                null,
-                null,
-                null));
+        list.add(debt(today.minusDays(40), cash, debts, "2000", person));
+        list.add(debt(today.minusDays(12), debts, cash, "1000", person));
+        list.add(expense(today.minusDays(20), usd, "49.99", names.category("subscriptions"), "Steam", null));
+        list.add(expense(
+                today.minusDays(33), card, "1500", names.category("donations"), null, names.text("demo.comment.gift")));
+        list.add(income(today.minusDays(27), card, "500", names.category("interest"), null));
         return list;
     }
 
@@ -411,61 +337,34 @@ public class DemoData {
 
     private static TransactionRequest expense(
             LocalDate date, Long accountId, String amount, Long categoryId, String payee, String comment) {
-        return new TransactionRequest(
-                TransactionType.EXPENSE,
-                date,
-                accountId,
-                new BigDecimal(amount),
-                null,
-                null,
-                null,
-                null,
-                categoryId,
-                null,
-                null,
-                payee,
-                comment,
-                null,
-                null);
+        return TransactionRequest.of(TransactionType.EXPENSE, date, accountId, new BigDecimal(amount))
+                .category(categoryId)
+                .payeeName(payee)
+                .comment(comment)
+                .build();
     }
 
     private static TransactionRequest income(
             LocalDate date, Long accountId, String amount, Long categoryId, String payee) {
-        return new TransactionRequest(
-                TransactionType.INCOME,
-                date,
-                accountId,
-                new BigDecimal(amount),
-                null,
-                null,
-                null,
-                null,
-                categoryId,
-                null,
-                null,
-                payee,
-                null,
-                null,
-                null);
+        return TransactionRequest.of(TransactionType.INCOME, date, accountId, new BigDecimal(amount))
+                .category(categoryId)
+                .payeeName(payee)
+                .build();
     }
 
     private static TransactionRequest transfer(LocalDate date, Long from, Long to, String amount, String comment) {
-        return new TransactionRequest(
-                TransactionType.TRANSFER,
-                date,
-                from,
-                new BigDecimal(amount),
-                to,
-                new BigDecimal(amount),
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                comment,
-                null,
-                null);
+        return TransactionRequest.of(TransactionType.TRANSFER, date, from, new BigDecimal(amount))
+                .to(to, new BigDecimal(amount))
+                .comment(comment)
+                .build();
+    }
+
+    /** Money lent to a person or returned by them: a transfer between an account and the debts account. */
+    private static TransactionRequest debt(LocalDate date, Long from, Long to, String amount, String person) {
+        return TransactionRequest.of(TransactionType.TRANSFER, date, from, new BigDecimal(amount))
+                .to(to, new BigDecimal(amount))
+                .payeeName(person)
+                .build();
     }
 
     /** A whole amount between the bounds. */

@@ -44,6 +44,98 @@ public record TransactionRequest(
         @Size(max = 50) List<Long> tagIds,
         Boolean adjustment) {
 
+    /** A request built in code: an expense, an income or one side of a transfer, the optional parts added by name. */
+    public static Builder of(TransactionType type, LocalDate date, Long accountId, BigDecimal amount) {
+        return new Builder(type, date, accountId, amount);
+    }
+
+    public static final class Builder {
+
+        private final TransactionType type;
+        private final LocalDate date;
+        private final Long accountId;
+        private final BigDecimal amount;
+        private Long toAccountId;
+        private BigDecimal toAmount;
+        private BigDecimal originalAmount;
+        private String originalCurrency;
+        private Long categoryId;
+        private Long payeeId;
+        private String payeeName;
+        private String comment;
+        private List<Long> tagIds;
+        private Boolean adjustment;
+
+        private Builder(TransactionType type, LocalDate date, Long accountId, BigDecimal amount) {
+            this.type = type;
+            this.date = date;
+            this.accountId = accountId;
+            this.amount = amount;
+        }
+
+        /** The receiving account of a transfer; {@code toAmount} is null when both accounts have one currency. */
+        public Builder to(Long toAccountId, BigDecimal toAmount) {
+            this.toAccountId = toAccountId;
+            this.toAmount = toAmount;
+            return this;
+        }
+
+        public Builder original(BigDecimal originalAmount, String originalCurrency) {
+            this.originalAmount = originalAmount;
+            this.originalCurrency = originalCurrency;
+            return this;
+        }
+
+        public Builder category(Long categoryId) {
+            this.categoryId = categoryId;
+            return this;
+        }
+
+        public Builder payee(Long payeeId) {
+            this.payeeId = payeeId;
+            return this;
+        }
+
+        public Builder payeeName(String payeeName) {
+            this.payeeName = payeeName;
+            return this;
+        }
+
+        public Builder comment(String comment) {
+            this.comment = comment;
+            return this;
+        }
+
+        public Builder tags(List<Long> tagIds) {
+            this.tagIds = tagIds;
+            return this;
+        }
+
+        public Builder adjustment(boolean adjustment) {
+            this.adjustment = adjustment;
+            return this;
+        }
+
+        public TransactionRequest build() {
+            return new TransactionRequest(
+                    type,
+                    date,
+                    accountId,
+                    amount,
+                    toAccountId,
+                    toAmount,
+                    originalAmount,
+                    originalCurrency,
+                    categoryId,
+                    null,
+                    payeeId,
+                    payeeName,
+                    comment,
+                    tagIds,
+                    adjustment);
+        }
+    }
+
     public record SplitRequest(
             Long categoryId,
 

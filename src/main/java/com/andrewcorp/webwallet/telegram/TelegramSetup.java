@@ -8,7 +8,6 @@ import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.event.EventListener;
@@ -33,17 +32,12 @@ class TelegramSetup implements SmartLifecycle {
     private final String publicUrl;
     private volatile Thread poller;
 
-    TelegramSetup(
-            TelegramClient client,
-            TelegramBot bot,
-            BotTexts texts,
-            AppProperties properties,
-            @Value("${app.public-url:}") String publicUrl) {
+    TelegramSetup(TelegramClient client, TelegramBot bot, BotTexts texts, AppProperties properties) {
         this.client = client;
         this.bot = bot;
         this.texts = texts;
         this.properties = properties;
-        this.publicUrl = publicUrl == null ? "" : publicUrl.replaceAll("/+$", "");
+        this.publicUrl = properties.publicUrl();
     }
 
     @EventListener(ApplicationReadyEvent.class)

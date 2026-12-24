@@ -24,6 +24,7 @@ import com.andrewcorp.webwallet.common.crypto.SecretCipher;
 import com.andrewcorp.webwallet.common.crypto.Secrets;
 import com.andrewcorp.webwallet.common.error.ApiException;
 import com.andrewcorp.webwallet.common.util.Lists;
+import com.andrewcorp.webwallet.config.AppProperties;
 import com.andrewcorp.webwallet.ledger.account.Account;
 import com.andrewcorp.webwallet.ledger.account.AccountRepository;
 import com.andrewcorp.webwallet.ledger.account.AccountService;
@@ -116,7 +117,7 @@ public class MonobankService {
             TransactionRepository transactions,
             PlatformTransactionManager transactionManager,
             Clock clock,
-            @Value("${app.public-url:}") String publicUrl,
+            AppProperties properties,
             MonobankSigner signer,
             MonobankAuthRequestRepository authRequests,
             @Value("${app.monobank.provider.webhook-secret:}") String providerWebhookSecret) {
@@ -130,7 +131,7 @@ public class MonobankService {
         this.transactions = transactions;
         this.tx = new TransactionTemplate(transactionManager);
         this.clock = clock;
-        this.publicUrl = publicUrl == null ? "" : publicUrl.replaceAll("/+$", "");
+        this.publicUrl = properties.publicUrl();
         this.signer = signer;
         this.authRequests = authRequests;
         this.providerWebhookSecret = providerWebhookSecret == null ? "" : providerWebhookSecret.trim();

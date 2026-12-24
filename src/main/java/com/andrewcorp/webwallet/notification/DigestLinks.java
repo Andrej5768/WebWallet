@@ -7,7 +7,6 @@ import java.security.GeneralSecurityException;
 import java.util.Base64;
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -24,11 +23,10 @@ public class DigestLinks {
     private final AppProperties properties;
     private final String publicUrl;
 
-    public DigestLinks(
-            SecretKey jwtSecretKey, AppProperties properties, @Value("${app.public-url:}") String publicUrl) {
+    public DigestLinks(SecretKey jwtSecretKey, AppProperties properties) {
         this.key = jwtSecretKey;
         this.properties = properties;
-        this.publicUrl = publicUrl == null ? "" : publicUrl.replaceAll("/+$", "");
+        this.publicUrl = properties.publicUrl();
     }
 
     /** For the List-Unsubscribe header: one POST unsubscribes, as RFC 8058 has it. */
