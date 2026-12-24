@@ -139,9 +139,14 @@ public class TelegramNotifications {
         }
         int hour = ZonedDateTime.now(clock.withZone(Zones.KYIV)).getHour();
         for (TelegramLink link : linkService.activeLinks()) {
-            NotificationSettings settings = settingsService.of(link.getUserId());
-            if (settings.getNotifyHour() == hour) {
-                sendDaily(link, settings);
+            try {
+                NotificationSettings settings = settingsService.of(link.getUserId());
+                if (settings.getNotifyHour() == hour) {
+                    sendDaily(link, settings);
+                }
+            } catch (RuntimeException e) {
+                // One user must not stop the notifications of the others
+                log.error("Telegram daily notifications of user {} failed", link.getUserId(), e);
             }
         }
     }
