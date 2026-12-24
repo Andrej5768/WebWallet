@@ -220,7 +220,7 @@ public class AnalyticsService {
             if (ReportService.kind(row) != CategoryKind.EXPENSE) {
                 continue;
             }
-            BigDecimal amount = expense(row, converter);
+            BigDecimal amount = ReportService.signed(row, converter);
             int index = (int) ChronoUnit.MONTHS.between(from, YearMonth.from(row.getDate()));
             BigDecimal[] amounts = byCategory.computeIfAbsent(tree.topLevel(row.getCategoryId()), id -> zeros(count));
             amounts[index] = amounts[index].add(amount);
@@ -260,8 +260,7 @@ public class AnalyticsService {
             destinations.put(month, new HashMap<>());
         }
         for (SplitRow row : reports.findSplits(userId, start, end, TransactionType.TRANSFER)) {
-            BigDecimal amount =
-                    ReportService.signed(row, converter.convert(row.getAmount(), row.getCurrency(), row.getDate()));
+            BigDecimal amount = ReportService.signed(row, converter);
             BigDecimal[] totals = byMonth.get(YearMonth.from(row.getDate()));
             int index = ReportService.kind(row) == CategoryKind.INCOME ? 0 : 1;
             totals[index] = totals[index].add(amount);
@@ -337,8 +336,7 @@ public class AnalyticsService {
         BigDecimal wants = BigDecimal.ZERO;
         BigDecimal unclassified = BigDecimal.ZERO;
         for (SplitRow row : reports.findSplits(userId, from, to, TransactionType.TRANSFER)) {
-            BigDecimal amount =
-                    ReportService.signed(row, converter.convert(row.getAmount(), row.getCurrency(), row.getDate()));
+            BigDecimal amount = ReportService.signed(row, converter);
             if (ReportService.kind(row) == CategoryKind.INCOME) {
                 income = income.add(amount);
                 continue;
@@ -447,7 +445,7 @@ public class AnalyticsService {
             if (ReportService.kind(row) != CategoryKind.EXPENSE) {
                 continue;
             }
-            BigDecimal amount = expense(row, converter);
+            BigDecimal amount = ReportService.signed(row, converter);
             byCategory.merge(tree.topLevel(row.getCategoryId()), amount, BigDecimal::add);
             int day = (int) ChronoUnit.DAYS.between(from, row.getDate());
             daily[day] = daily[day].add(amount);
@@ -474,12 +472,6 @@ public class AnalyticsService {
         return new CategoryTrend(categoryId, name, List.of(amounts), total, divide(total, amounts.length), anomalies);
     }
 
-    /** Spending of an expense-kind part in the base currency; negative for a refund. */
-    private static BigDecimal expense(SplitRow row, CurrencyConverter converter) {
-        return ReportService.signed(row, converter.convert(row.getAmount(), row.getCurrency(), row.getDate()));
-    }
-
-    /** The expense categories of the user: the top level of each, names and necessities. */
     private CurrencyConverter converter(Long userId) {
         return converters.base(userId);
     }
@@ -502,7 +494,6 @@ public class AnalyticsService {
         return amount.divide(BigDecimal.valueOf(count), 4, RoundingMode.HALF_UP);
     }
 
-    /** {@code part / whole}, null when the whole is zero. */
     private static BigDecimal sum(List<PlanRow> rows, Function<PlanRow, BigDecimal> field) {
         return rows.stream().map(field).reduce(BigDecimal.ZERO, BigDecimal::add);
     }

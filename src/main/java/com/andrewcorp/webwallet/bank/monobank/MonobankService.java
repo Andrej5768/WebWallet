@@ -21,6 +21,7 @@ import com.andrewcorp.webwallet.bank.monobank.dto.MonobankDtos.ProviderAuthStatu
 import com.andrewcorp.webwallet.bank.monobank.dto.MonobankDtos.ProviderConnectRequest;
 import com.andrewcorp.webwallet.bank.monobank.dto.MonobankDtos.ScheduleRequest;
 import com.andrewcorp.webwallet.common.crypto.SecretCipher;
+import com.andrewcorp.webwallet.common.crypto.Secrets;
 import com.andrewcorp.webwallet.common.error.ApiException;
 import com.andrewcorp.webwallet.common.util.Lists;
 import com.andrewcorp.webwallet.ledger.account.Account;
@@ -30,8 +31,6 @@ import com.andrewcorp.webwallet.ledger.account.AccountType;
 import com.andrewcorp.webwallet.ledger.transaction.TransactionRepository;
 import com.andrewcorp.webwallet.ledger.transaction.TransactionSource;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -264,7 +263,7 @@ public class MonobankService {
                 .findByCallbackSecret(TokenHasher.hash(secret))
                 .filter(auth -> auth.getStatus() == MonobankAuthRequest.Status.PENDING)
                 .filter(auth -> now.isBefore(auth.getExpiresAt()))
-                .filter(auth -> sameText(cipher.decrypt(auth.getEncryptedRequestId()), requestId))
+                .filter(auth -> Secrets.same(cipher.decrypt(auth.getEncryptedRequestId()), requestId))
                 .map(MonobankAuthRequest::getId)
                 .orElse(null));
         if (authId != null) {
@@ -294,10 +293,6 @@ public class MonobankService {
     private static ProviderAuthResponse authResponse(
             MonobankAuthRequest auth, ProviderAuthStatus status, ConnectionResponse connection) {
         return new ProviderAuthResponse(auth.getId(), status, auth.getAcceptUrl(), auth.getExpiresAt(), connection);
-    }
-
-    private static boolean sameText(String a, String b) {
-        return MessageDigest.isEqual(a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -639,10 +634,12 @@ public class MonobankService {
                 .findLockedByProviderAndWebhookSecret(BankProvider.MONOBANK, TokenHasher.hash(secret))
                 .flatMap(connection -> links.findByConnectionAndExternalAccountId(connection, externalAccountId))
                 .filter(link -> link.getAccount() != null)
-                .ifPresent(link -> {
-                    importer.importItems(link.getAccount(), List.of(item), null);
-                    link.setBankBalance(ownFunds(link, item.balance()));
-                });
+                .ifPresent(link -> importPushed(link, item));
+    }
+
+    private void importPushed(BankAccountLink link, StatementItem item) {
+        importer.importItems(link.getAccount(), List.of(item), null);
+        link.setBankBalance(ownFunds(link, item.balance()));
     }
 
     /**
@@ -651,7 +648,7 @@ public class MonobankService {
      */
     @Transactional
     public void handleProviderWebhook(String secret, String externalAccountId, StatementItem item) {
-        if (!providerWebhooks() || !sameText(providerWebhookSecret, secret)) {
+        if (!providerWebhooks() || !Secrets.same(providerWebhookSecret, secret)) {
             return;
         }
         for (BankAccountLink found :
@@ -661,10 +658,7 @@ public class MonobankService {
                     .filter(connection -> connection.getSyncMode() == SyncMode.WEBHOOK)
                     .flatMap(connection -> links.findByConnectionAndExternalAccountId(connection, externalAccountId))
                     .filter(link -> link.getAccount() != null)
-                    .ifPresent(link -> {
-                        importer.importItems(link.getAccount(), List.of(item), null);
-                        link.setBankBalance(ownFunds(link, item.balance()));
-                    });
+                    .ifPresent(link -> importPushed(link, item));
         }
     }
 

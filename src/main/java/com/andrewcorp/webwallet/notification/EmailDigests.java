@@ -2,8 +2,8 @@ package com.andrewcorp.webwallet.notification;
 
 import com.andrewcorp.webwallet.analytics.AnalyticsDtos.CategoryChange;
 import com.andrewcorp.webwallet.analytics.AnalyticsDtos.CompareResponse;
-import com.andrewcorp.webwallet.budget.BudgetDtos.CategoryRow;
 import com.andrewcorp.webwallet.budget.BudgetService;
+import com.andrewcorp.webwallet.budget.Envelopes;
 import com.andrewcorp.webwallet.common.util.Zones;
 import com.andrewcorp.webwallet.config.AppProperties;
 import com.andrewcorp.webwallet.goal.GoalDtos.GoalResponse;
@@ -21,7 +21,6 @@ import com.andrewcorp.webwallet.user.UserRepository;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -49,7 +48,6 @@ public class EmailDigests {
 
     private static final Logger log = LoggerFactory.getLogger(EmailDigests.class);
     private static final String CHART = "chart";
-    private static final int BUDGET_WARNING = 80;
     private static final int PAYMENT_DAYS = 7;
     private static final int MAX_PAYMENTS = 8;
     private static final int FORECAST_DAYS = 30;
@@ -128,7 +126,7 @@ public class EmailDigests {
                             NotificationKind.EMAIL_WEEKLY,
                             weekly.monday().toString(),
                             weeklyMail(user.getId(), weekly, today, locale),
-                            weeklyChart(weekly, locale),
+                            reports.chart(weekly, locale),
                             locale));
         }
         if (settings.isOn(NotificationKind.EMAIL_MONTHLY)) {
@@ -138,7 +136,7 @@ public class EmailDigests {
                             NotificationKind.EMAIL_MONTHLY,
                             monthly.month().toString(),
                             monthlyMail(user.getId(), monthly, locale),
-                            monthlyChart(monthly, locale),
+                            reports.chart(monthly, locale),
                             locale));
         }
     }
@@ -210,37 +208,12 @@ public class EmailDigests {
         return mail.button(texts.get(locale, "mail.digest.openReports"), properties.frontendUrl("/reports"));
     }
 
-    private byte[] weeklyChart(SpendingReports.Weekly weekly, Locale locale) {
-        return SpendingCharts.cumulative(
-                texts.get(locale, "notify.weekly.chart") + ", "
-                        + BotTexts.symbol(weekly.compare().currency()),
-                BotTexts.month(YearMonth.from(weekly.from()), locale),
-                BotTexts.month(YearMonth.from(weekly.previousFrom()), locale),
-                weekly.days(),
-                locale);
-    }
-
     /** The envelopes of the month with at least 80 % of their budget spent, e.g. «Кава — 82 %». */
     private String almostUsedUp(Long userId, YearMonth month) {
-        return flatten(budgetService.month(userId, month).categories()).stream()
-                .filter(row -> !row.archived() && row.ownAssigned().signum() > 0)
-                .map(row -> new Object[] {
-                    row.name(),
-                    row.ownActivity()
-                            .negate()
-                            .multiply(BigDecimal.valueOf(100))
-                            .divide(row.ownAssigned(), 0, RoundingMode.FLOOR)
-                            .intValue()
-                })
-                .filter(pair -> (int) pair[1] >= BUDGET_WARNING)
-                .map(pair -> pair[0] + " — " + pair[1] + " %")
+        return Envelopes.planned(budgetService.month(userId, month)).stream()
+                .filter(row -> Envelopes.usedPercent(row) >= Envelopes.WARNING_PERCENT)
+                .map(row -> row.name() + " — " + Envelopes.usedPercent(row) + " %")
                 .collect(Collectors.joining(", "));
-    }
-
-    private static List<CategoryRow> flatten(List<CategoryRow> rows) {
-        return rows.stream()
-                .flatMap(row -> Stream.concat(Stream.of(row), flatten(row.children()).stream()))
-                .toList();
     }
 
     // Monthly
@@ -303,20 +276,6 @@ public class EmailDigests {
         }
         mail.section(texts.get(locale, "mail.digest.goals"), goals);
         return mail.button(texts.get(locale, "mail.digest.openMonthly"), properties.frontendUrl("/reports"));
-    }
-
-    private byte[] monthlyChart(SpendingReports.Monthly monthly, Locale locale) {
-        List<SpendingCharts.Bar> bars =
-                monthly.bars(texts.get(locale, "bot.other"), texts.get(locale, "bot.uncategorized"));
-        return bars.isEmpty()
-                ? null
-                : SpendingCharts.categories(
-                        texts.get(locale, "notify.monthly.chart") + ", "
-                                + BotTexts.symbol(monthly.current().currency()),
-                        BotTexts.month(monthly.month(), locale),
-                        BotTexts.month(monthly.before(), locale),
-                        bars,
-                        locale);
     }
 
     /** A total with its change; for the spending a growth is red, for the income green. */

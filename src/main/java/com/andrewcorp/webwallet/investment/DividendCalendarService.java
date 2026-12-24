@@ -198,7 +198,7 @@ public class DividendCalendarService {
                 }
             }
             for (Past payment : past) {
-                for (int years = 1; years <= 5; years++) {
+                for (int years = 1; years <= MAX_YEARS; years++) {
                     LocalDate day = payment.date().plusYears(years);
                     if (day.isAfter(last)) {
                         break;

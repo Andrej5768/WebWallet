@@ -78,7 +78,7 @@ public class ReportService {
             if (kind(row) != CategoryKind.EXPENSE) {
                 continue;
             }
-            BigDecimal amount = signed(row, converter.convert(row.getAmount(), row.getCurrency(), row.getDate()));
+            BigDecimal amount = signed(row, converter);
             if (row.getCategoryId() == null) {
                 uncategorized = uncategorized.add(amount);
             } else {
@@ -137,7 +137,7 @@ public class ReportService {
             byMonth.put(month, new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO});
         }
         for (SplitRow row : reports.findSplits(userId, from, to, TransactionType.TRANSFER)) {
-            BigDecimal amount = signed(row, converter.convert(row.getAmount(), row.getCurrency(), row.getDate()));
+            BigDecimal amount = signed(row, converter);
             BigDecimal[] totals = byMonth.get(YearMonth.from(row.getDate()));
             int index = kind(row) == CategoryKind.INCOME ? 0 : 1;
             totals[index] = totals[index].add(amount);
@@ -225,8 +225,12 @@ public class ReportService {
         return CategoryKind.of(row.getType());
     }
 
-    /** Positive when the type agrees with the kind, negative for a refund or a returned income. */
-    public static BigDecimal signed(SplitRow row, BigDecimal amount) {
+    /**
+     * The part in the currency of the converter: positive when the type agrees with the kind, negative for a refund
+     * or a returned income.
+     */
+    public static BigDecimal signed(SplitRow row, CurrencyConverter converter) {
+        BigDecimal amount = converter.convert(row.getAmount(), row.getCurrency(), row.getDate());
         boolean income = row.getType() == TransactionType.INCOME;
         return income == (kind(row) == CategoryKind.INCOME) ? amount : amount.negate();
     }

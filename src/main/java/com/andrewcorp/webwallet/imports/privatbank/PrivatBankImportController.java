@@ -1,15 +1,13 @@
 package com.andrewcorp.webwallet.imports.privatbank;
 
-import com.andrewcorp.webwallet.common.error.ApiException;
-import com.andrewcorp.webwallet.common.error.ErrorCode;
 import com.andrewcorp.webwallet.common.web.CurrentUserId;
 import com.andrewcorp.webwallet.imports.ImportResult;
+import com.andrewcorp.webwallet.imports.Uploads;
 import com.andrewcorp.webwallet.imports.preview.ImportPreviewDtos.ImportPreviewResponse;
 import com.andrewcorp.webwallet.imports.preview.ImportPreviewService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import java.io.IOException;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -62,12 +60,6 @@ public class PrivatBankImportController {
     }
 
     private PrivatStatement parse(MultipartFile file) {
-        byte[] bytes;
-        try {
-            bytes = file.getBytes();
-        } catch (IOException e) {
-            throw new ApiException(ErrorCode.INVALID_IMPORT_FILE);
-        }
-        return parser.parse(pdfText.extract(bytes));
+        return parser.parse(pdfText.extract(Uploads.bytes(file)));
     }
 }

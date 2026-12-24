@@ -1,10 +1,9 @@
 package com.andrewcorp.webwallet.telegram;
 
+import com.andrewcorp.webwallet.common.crypto.Secrets;
 import com.andrewcorp.webwallet.config.AppProperties;
 import com.andrewcorp.webwallet.telegram.TelegramApi.Update;
 import io.swagger.v3.oas.annotations.Hidden;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -40,8 +39,6 @@ public class TelegramWebhookController {
     }
 
     private boolean matches(String secret) {
-        return MessageDigest.isEqual(
-                secret.getBytes(StandardCharsets.UTF_8),
-                properties.telegram().webhookSecret().getBytes(StandardCharsets.UTF_8));
+        return Secrets.same(secret, properties.telegram().webhookSecret());
     }
 }

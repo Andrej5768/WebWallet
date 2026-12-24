@@ -1,10 +1,10 @@
 package com.andrewcorp.webwallet.auth.twofactor;
 
+import com.andrewcorp.webwallet.common.crypto.Secrets;
 import java.net.URLEncoder;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
 import javax.crypto.Mac;
@@ -58,7 +58,7 @@ public final class Totp {
             if (lastUsedStep != null && step <= lastUsedStep) {
                 continue;
             }
-            if (constantTimeEquals(code(key, step), digits)) {
+            if (Secrets.same(code(key, step), digits)) {
                 return step;
             }
         }
@@ -118,10 +118,6 @@ public final class Totp {
             }
         }
         return out;
-    }
-
-    private static boolean constantTimeEquals(String a, String b) {
-        return MessageDigest.isEqual(a.getBytes(StandardCharsets.US_ASCII), b.getBytes(StandardCharsets.US_ASCII));
     }
 
     private static String encode(String text) {

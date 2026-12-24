@@ -1,8 +1,8 @@
 package com.andrewcorp.webwallet.imports.freedom;
 
 import com.andrewcorp.webwallet.common.error.ApiException;
-import com.andrewcorp.webwallet.common.error.ErrorCode;
 import com.andrewcorp.webwallet.common.web.CurrentUserId;
+import com.andrewcorp.webwallet.imports.Uploads;
 import com.andrewcorp.webwallet.imports.broker.BrokerImportDtos.BrokerConfirmRequest;
 import com.andrewcorp.webwallet.imports.broker.BrokerImportDtos.BrokerImportResult;
 import com.andrewcorp.webwallet.imports.broker.BrokerImportDtos.BrokerPreviewResponse;
@@ -11,7 +11,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -59,11 +58,7 @@ public class FreedomImportController {
         }
         List<byte[]> contents = new ArrayList<>();
         for (MultipartFile file : files) {
-            try {
-                contents.add(file.getBytes());
-            } catch (IOException e) {
-                throw new ApiException(ErrorCode.INVALID_IMPORT_FILE);
-            }
+            contents.add(Uploads.bytes(file));
         }
         return imports.previewFreedom(userId, accountId, parser.parse(contents));
     }

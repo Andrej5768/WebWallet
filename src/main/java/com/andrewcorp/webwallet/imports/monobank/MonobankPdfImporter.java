@@ -1,15 +1,12 @@
 package com.andrewcorp.webwallet.imports.monobank;
 
-import com.andrewcorp.webwallet.common.error.ApiException;
 import com.andrewcorp.webwallet.common.util.Texts;
 import com.andrewcorp.webwallet.imports.ImportPreviewCollector;
 import com.andrewcorp.webwallet.imports.ImportResult;
 import com.andrewcorp.webwallet.imports.ImportReview;
-import com.andrewcorp.webwallet.ledger.LedgerLookups;
+import com.andrewcorp.webwallet.imports.StatementAccounts;
 import com.andrewcorp.webwallet.ledger.account.Account;
-import com.andrewcorp.webwallet.ledger.account.AccountRepository;
 import com.andrewcorp.webwallet.ledger.account.AccountService;
-import com.andrewcorp.webwallet.ledger.account.AccountType;
 import com.andrewcorp.webwallet.ledger.category.CategoryKind;
 import com.andrewcorp.webwallet.ledger.payee.Payee;
 import com.andrewcorp.webwallet.ledger.payee.PayeeService;
@@ -39,8 +36,7 @@ public class MonobankPdfImporter {
     /** Prefix of the statement keys, so that they never collide with the operation ids of the API. */
     static final String KEY_PREFIX = "monopdf";
 
-    private final AccountRepository accounts;
-    private final LedgerLookups lookups;
+    private final StatementAccounts statementAccounts;
     private final AccountService accountService;
     private final TransactionRepository transactions;
     private final OperationMatcher matcher;
@@ -48,15 +44,13 @@ public class MonobankPdfImporter {
     private final CategorySuggester categories;
 
     public MonobankPdfImporter(
-            AccountRepository accounts,
-            LedgerLookups lookups,
+            StatementAccounts statementAccounts,
             AccountService accountService,
             TransactionRepository transactions,
             OperationMatcher matcher,
             PayeeService payees,
             CategorySuggester categories) {
-        this.accounts = accounts;
-        this.lookups = lookups;
+        this.statementAccounts = statementAccounts;
         this.accountService = accountService;
         this.transactions = transactions;
         this.matcher = matcher;
@@ -79,7 +73,14 @@ public class MonobankPdfImporter {
             ImportPreviewCollector preview) {
         ImportResult.Builder result = new ImportResult.Builder();
         statement.warnings().forEach(result::warn);
-        Account account = account(userId, accountId, statement, result);
+        Account account = statementAccounts.resolve(
+                userId,
+                accountId,
+                "Monobank",
+                statement.currency(),
+                statement.cardLast4(),
+                statement.creditLimit(),
+                result);
         if (preview != null && result.accountsCreated > 0) {
             preview.accountCreated(account);
         }
@@ -118,35 +119,6 @@ public class MonobankPdfImporter {
             accountService.alignBalance(account, statement.closingBalance());
         }
         return result.build();
-    }
-
-    private Account account(Long userId, Long accountId, MonobankPdfStatement statement, ImportResult.Builder result) {
-        if (accountId != null) {
-            Account account = lookups.account(userId, accountId, "accountId");
-            if (!account.getCurrency().equals(statement.currency())) {
-                throw ApiException.invalid("accountId", "error.bank.currency");
-            }
-            return account;
-        }
-        Optional<Account> byCard =
-                accountService.findByCardNumbers(userId, statement.currency(), List.of(statement.cardLast4())).stream()
-                        .findFirst();
-        if (byCard.isPresent()) {
-            return byCard.get();
-        }
-        boolean credit =
-                statement.creditLimit() != null && statement.creditLimit().signum() > 0;
-        Account account = new Account(
-                userId,
-                "Monobank *" + statement.cardLast4(),
-                credit ? AccountType.CREDIT_CARD : AccountType.CARD,
-                statement.currency());
-        account.setCardNumbers(List.of(statement.cardLast4()));
-        if (credit) {
-            account.setCreditLimit(statement.creditLimit());
-        }
-        result.accountsCreated++;
-        return accounts.save(account);
     }
 
     /** One import: what every operation needs. */
