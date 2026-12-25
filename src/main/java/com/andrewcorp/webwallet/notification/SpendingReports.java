@@ -6,6 +6,7 @@ import com.andrewcorp.webwallet.analytics.AnalyticsService;
 import com.andrewcorp.webwallet.budget.BudgetService;
 import com.andrewcorp.webwallet.report.ReportDtos.IncomeExpenseResponse;
 import com.andrewcorp.webwallet.report.ReportService;
+import com.andrewcorp.webwallet.telegram.BotTexts;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.DayOfWeek;
@@ -14,6 +15,7 @@ import java.time.YearMonth;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
@@ -32,12 +34,17 @@ public class SpendingReports {
     private final AnalyticsService analyticsService;
     private final ReportService reportService;
     private final BudgetService budgetService;
+    private final BotTexts texts;
 
     public SpendingReports(
-            AnalyticsService analyticsService, ReportService reportService, BudgetService budgetService) {
+            AnalyticsService analyticsService,
+            ReportService reportService,
+            BudgetService budgetService,
+            BotTexts texts) {
         this.analyticsService = analyticsService;
         this.reportService = reportService;
         this.budgetService = budgetService;
+        this.texts = texts;
     }
 
     /**
@@ -154,6 +161,32 @@ public class SpendingReports {
             return Optional.empty();
         }
         return Optional.of(new Monthly(month, before, compare, current, previous));
+    }
+
+    /** The chart of the weekly report: the spending of the month day by day against the previous month. */
+    public byte[] chart(Weekly weekly, Locale locale) {
+        return SpendingCharts.cumulative(
+                texts.get(locale, "notify.weekly.chart") + ", "
+                        + BotTexts.symbol(weekly.compare().currency()),
+                BotTexts.month(YearMonth.from(weekly.from()), locale),
+                BotTexts.month(YearMonth.from(weekly.previousFrom()), locale),
+                weekly.days(),
+                locale);
+    }
+
+    /** The chart of the monthly report: the largest categories against the month before; null without spending. */
+    public byte[] chart(Monthly monthly, Locale locale) {
+        List<SpendingCharts.Bar> bars =
+                monthly.bars(texts.get(locale, "bot.other"), texts.get(locale, "bot.uncategorized"));
+        return bars.isEmpty()
+                ? null
+                : SpendingCharts.categories(
+                        texts.get(locale, "notify.monthly.chart") + ", "
+                                + BotTexts.symbol(monthly.current().currency()),
+                        BotTexts.month(monthly.month(), locale),
+                        BotTexts.month(monthly.before(), locale),
+                        bars,
+                        locale);
     }
 
     /** The share of the change from {@code previous}, null when it was zero. */

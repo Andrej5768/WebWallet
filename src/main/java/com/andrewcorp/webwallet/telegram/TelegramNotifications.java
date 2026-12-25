@@ -10,6 +10,7 @@ import com.andrewcorp.webwallet.bank.BankProvider;
 import com.andrewcorp.webwallet.budget.BudgetDtos.CategoryRow;
 import com.andrewcorp.webwallet.budget.BudgetDtos.MonthResponse;
 import com.andrewcorp.webwallet.budget.BudgetService;
+import com.andrewcorp.webwallet.budget.Envelopes;
 import com.andrewcorp.webwallet.common.error.ApiException;
 import com.andrewcorp.webwallet.common.error.ErrorCode;
 import com.andrewcorp.webwallet.common.util.Zones;
@@ -23,7 +24,6 @@ import com.andrewcorp.webwallet.notification.NotificationKind;
 import com.andrewcorp.webwallet.notification.NotificationLog;
 import com.andrewcorp.webwallet.notification.NotificationSettings;
 import com.andrewcorp.webwallet.notification.NotificationSettingsService;
-import com.andrewcorp.webwallet.notification.SpendingCharts;
 import com.andrewcorp.webwallet.notification.SpendingReports;
 import com.andrewcorp.webwallet.planning.ForecastDtos.ForecastDay;
 import com.andrewcorp.webwallet.planning.ForecastService;
@@ -50,7 +50,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -67,7 +66,6 @@ public class TelegramNotifications {
     private static final LocalTime QUIET_FROM = LocalTime.of(22, 0);
     private static final LocalTime QUIET_TO = LocalTime.of(8, 0);
     private static final Duration LOG_RETENTION = Duration.ofDays(400);
-    private static final int BUDGET_WARNING = 80;
     private static final int TAX_WARNING_DAYS = 7;
 
     private final TelegramClient client;
@@ -141,9 +139,14 @@ public class TelegramNotifications {
         }
         int hour = ZonedDateTime.now(clock.withZone(Zones.KYIV)).getHour();
         for (TelegramLink link : linkService.activeLinks()) {
-            NotificationSettings settings = settingsService.of(link.getUserId());
-            if (settings.getNotifyHour() == hour) {
-                sendDaily(link, settings);
+            try {
+                NotificationSettings settings = settingsService.of(link.getUserId());
+                if (settings.getNotifyHour() == hour) {
+                    sendDaily(link, settings);
+                }
+            } catch (RuntimeException e) {
+                // One user must not stop the notifications of the others
+                log.error("Telegram daily notifications of user {} failed", link.getUserId(), e);
             }
         }
     }
@@ -166,27 +169,24 @@ public class TelegramNotifications {
     }
 
     private void bankProblem(TelegramLink link, boolean quiet) {
-        {
-            Long userId = link.getUserId();
-            Optional<BankConnection> connection =
-                    bankConnections.findByUserIdAndProvider(userId, BankProvider.MONOBANK);
-            String ref = connection.map(found -> "monobank:" + found.getId()).orElse(null);
-            if (connection.isEmpty()
-                    || !ErrorCode.INVALID_EXTERNAL_TOKEN
-                            .name()
-                            .equals(connection.get().getLastError())) {
-                if (ref != null) {
-                    // Solved: a new problem is reported again
-                    notificationLog.forget(userId, NotificationKind.BANKS, ref);
-                }
-                return;
+        Long userId = link.getUserId();
+        Optional<BankConnection> connection = bankConnections.findByUserIdAndProvider(userId, BankProvider.MONOBANK);
+        String ref = connection.map(found -> "monobank:" + found.getId()).orElse(null);
+        if (connection.isEmpty()
+                || !ErrorCode.INVALID_EXTERNAL_TOKEN
+                        .name()
+                        .equals(connection.get().getLastError())) {
+            if (ref != null) {
+                // Solved: a new problem is reported again
+                notificationLog.forget(userId, NotificationKind.BANKS, ref);
             }
-            if (quiet || !settingsService.of(userId).isOn(NotificationKind.BANKS)) {
-                return;
-            }
-            Locale locale = linkService.locale(userId);
-            deliver(link, Notice.text(NotificationKind.BANKS, ref, texts.get(locale, "notify.bank"), Keyboard.NONE));
+            return;
         }
+        if (quiet || !settingsService.of(userId).isOn(NotificationKind.BANKS)) {
+            return;
+        }
+        Locale locale = linkService.locale(userId);
+        deliver(link, Notice.text(NotificationKind.BANKS, ref, texts.get(locale, "notify.bank"), Keyboard.NONE));
     }
 
     @Scheduled(cron = "0 40 3 * * *", zone = "Europe/Kyiv")
@@ -326,40 +326,28 @@ public class TelegramNotifications {
         MonthResponse budget = budgetService.month(userId, month);
         int daysLeft = month.lengthOfMonth() - today.getDayOfMonth();
         List<Notice> notices = new ArrayList<>();
-        for (CategoryRow row : flatten(budget.categories())) {
-            if (row.archived() || row.ownAssigned().signum() <= 0) {
-                continue;
-            }
-            BigDecimal spent = row.ownActivity().negate();
-            int percent = spent.multiply(BigDecimal.valueOf(100))
-                    .divide(row.ownAssigned(), 0, RoundingMode.FLOOR)
-                    .intValue();
-            int threshold = percent >= 100 ? 100 : percent >= BUDGET_WARNING ? BUDGET_WARNING : 0;
+        for (CategoryRow row : Envelopes.planned(budget)) {
+            int percent = Envelopes.usedPercent(row);
+            int threshold = percent >= 100 ? 100 : percent >= Envelopes.WARNING_PERCENT ? Envelopes.WARNING_PERCENT : 0;
             if (threshold == 0) {
                 continue;
             }
             String ref = month + ":" + row.categoryId() + ":";
             if (threshold == 100) {
                 // Over the budget at once: the warning would come too late
-                notificationLog.markSent(userId, NotificationKind.BUDGETS, ref + BUDGET_WARNING);
+                notificationLog.markSent(userId, NotificationKind.BUDGETS, ref + Envelopes.WARNING_PERCENT);
             }
             String html = texts.get(
                     locale,
                     "notify.budget",
                     escape(row.name()),
                     percent,
-                    BotTexts.wholeMoney(spent, budget.currency(), locale),
+                    BotTexts.wholeMoney(row.ownActivity().negate(), budget.currency(), locale),
                     BotTexts.wholeMoney(row.ownAssigned(), budget.currency(), locale),
                     daysLeft);
             notices.add(Notice.text(NotificationKind.BUDGETS, ref + threshold, html, openKeyboard(locale, "/budget")));
         }
         return notices;
-    }
-
-    private static List<CategoryRow> flatten(List<CategoryRow> rows) {
-        return rows.stream()
-                .flatMap(row -> Stream.concat(Stream.of(row), flatten(row.children()).stream()))
-                .toList();
     }
 
     // Taxes of the sole proprietor
@@ -473,18 +461,12 @@ public class TelegramNotifications {
                     .append(texts.get(locale, "notify.weekly.budget", weekly.budgetUsed(), weekly.monthPassed()))
                     .append("</i>");
         }
-        byte[] chart = SpendingCharts.cumulative(
-                texts.get(locale, "notify.weekly.chart") + ", " + BotTexts.symbol(currency),
-                BotTexts.month(YearMonth.from(weekly.from()), locale),
-                BotTexts.month(YearMonth.from(weekly.previousFrom()), locale),
-                weekly.days(),
-                locale);
         return new Notice(
                 NotificationKind.WEEKLY,
                 weekly.monday().toString(),
                 html.toString(),
                 openKeyboard(locale, "/reports"),
-                chart);
+                reports.chart(weekly, locale));
     }
 
     /** The monthly report with a chart of the categories; see {@link SpendingReports#monthly}. */
@@ -518,22 +500,12 @@ public class TelegramNotifications {
         }
         changeGroup(html, "notify.change.more", monthly.more(), currency, locale);
         changeGroup(html, "notify.change.less", monthly.less(), currency, locale);
-        List<SpendingCharts.Bar> bars =
-                monthly.bars(texts.get(locale, "bot.other"), texts.get(locale, "bot.uncategorized"));
-        byte[] chart = bars.isEmpty()
-                ? null
-                : SpendingCharts.categories(
-                        texts.get(locale, "notify.monthly.chart") + ", " + BotTexts.symbol(currency),
-                        BotTexts.month(monthly.month(), locale),
-                        BotTexts.month(monthly.before(), locale),
-                        bars,
-                        locale);
         return new Notice(
                 NotificationKind.MONTHLY,
                 monthly.month().toString(),
                 html.toString(),
                 openKeyboard(locale, "/reports"),
-                chart);
+                reports.chart(monthly, locale));
     }
 
     private void changeGroup(

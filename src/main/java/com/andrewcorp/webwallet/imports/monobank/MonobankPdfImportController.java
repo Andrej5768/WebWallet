@@ -1,16 +1,14 @@
 package com.andrewcorp.webwallet.imports.monobank;
 
-import com.andrewcorp.webwallet.common.error.ApiException;
-import com.andrewcorp.webwallet.common.error.ErrorCode;
 import com.andrewcorp.webwallet.common.web.CurrentUserId;
 import com.andrewcorp.webwallet.imports.ImportDetector;
+import com.andrewcorp.webwallet.imports.Uploads;
 import com.andrewcorp.webwallet.imports.preview.ImportPreviewDtos.ImportPreviewResponse;
 import com.andrewcorp.webwallet.imports.preview.ImportPreviewService;
 import com.andrewcorp.webwallet.imports.privatbank.PdfText;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import java.io.IOException;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -50,7 +48,7 @@ public class MonobankPdfImportController {
             @CurrentUserId Long userId,
             @RequestPart("file") MultipartFile file,
             @RequestParam(required = false) Long accountId) {
-        return previews.previewMonobank(userId, accountId, parser.parse(pdfText.extract(bytes(file))));
+        return previews.previewMonobank(userId, accountId, parser.parse(pdfText.extract(Uploads.bytes(file))));
     }
 
     @Operation(
@@ -60,14 +58,6 @@ public class MonobankPdfImportController {
                     + " otherwise. The file is not stored.")
     @PostMapping(path = "/api/v1/imports/detect", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ImportDetectResponse detect(@CurrentUserId Long userId, @RequestPart("file") MultipartFile file) {
-        return new ImportDetectResponse(detector.detect(bytes(file)));
-    }
-
-    private static byte[] bytes(MultipartFile file) {
-        try {
-            return file.getBytes();
-        } catch (IOException e) {
-            throw new ApiException(ErrorCode.INVALID_IMPORT_FILE);
-        }
+        return new ImportDetectResponse(detector.detect(Uploads.bytes(file)));
     }
 }

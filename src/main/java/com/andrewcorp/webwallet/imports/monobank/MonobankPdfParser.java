@@ -3,6 +3,7 @@ package com.andrewcorp.webwallet.imports.monobank;
 import com.andrewcorp.webwallet.common.error.ApiException;
 import com.andrewcorp.webwallet.common.error.ErrorCode;
 import com.andrewcorp.webwallet.common.util.Amounts;
+import com.andrewcorp.webwallet.imports.StatementRecord;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -78,7 +79,7 @@ public class MonobankPdfParser {
         List<MonobankPdfStatement.Record> records = records(table(text), warnings);
         BigDecimal openingBalance = Amounts.parse(opening.group(1));
         BigDecimal closingBalance = headerNumber(CLOSING, text);
-        checkBalanceChain(records, warnings);
+        StatementRecord.checkBalanceChain(records, warnings);
         checkTotals(
                 records,
                 openingBalance,
@@ -192,21 +193,6 @@ public class MonobankPdfParser {
                     + " operations: the statement has an unsupported format");
         }
         return records;
-    }
-
-    /** With records newest first, the balance before each operation is the balance after the next older one. */
-    private static void checkBalanceChain(List<MonobankPdfStatement.Record> records, List<String> warnings) {
-        for (int i = 0; i + 1 < records.size(); i++) {
-            MonobankPdfStatement.Record newer = records.get(i);
-            MonobankPdfStatement.Record older = records.get(i + 1);
-            BigDecimal expected = older.balanceAfter().add(newer.cardAmount());
-            boolean matches = expected.compareTo(newer.balanceAfter()) == 0
-                    || expected.subtract(newer.fee()).compareTo(newer.balanceAfter()) == 0;
-            if (!matches) {
-                warnings.add("Balance does not add up between the operations of " + older.date() + " " + older.time()
-                        + " and " + newer.date() + " " + newer.time() + ": an operation may be missing");
-            }
-        }
     }
 
     private static void checkTotals(

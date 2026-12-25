@@ -397,24 +397,21 @@ public class RecurringService {
     private Transaction createTransaction(
             RecurringPayment recurring, LocalDate date, BigDecimal amount, BigDecimal toAmount) {
         boolean transfer = recurring.getType() == TransactionType.TRANSFER;
-        TransactionRequest request = new TransactionRequest(
-                recurring.getType(),
-                date,
-                recurring.getAccount().getId(),
-                amount != null ? amount : recurring.getAmount(),
-                transfer ? recurring.getToAccount().getId() : null,
-                transfer ? (toAmount != null ? toAmount : recurring.getToAmount()) : null,
-                null,
-                null,
-                !transfer && recurring.getCategory() != null
-                        ? recurring.getCategory().getId()
-                        : null,
-                null,
-                recurring.getPayee() != null ? recurring.getPayee().getId() : null,
-                null,
-                recurring.getComment(),
-                null,
-                null);
+        TransactionRequest request = TransactionRequest.of(
+                        recurring.getType(),
+                        date,
+                        recurring.getAccount().getId(),
+                        amount != null ? amount : recurring.getAmount())
+                .to(
+                        transfer ? recurring.getToAccount().getId() : null,
+                        transfer ? (toAmount != null ? toAmount : recurring.getToAmount()) : null)
+                .category(
+                        !transfer && recurring.getCategory() != null
+                                ? recurring.getCategory().getId()
+                                : null)
+                .payee(recurring.getPayee() != null ? recurring.getPayee().getId() : null)
+                .comment(recurring.getComment())
+                .build();
         Long id = transactionService.create(recurring.getUserId(), request).id();
         return transactions.getReferenceById(id);
     }

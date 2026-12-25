@@ -1,5 +1,6 @@
 package com.andrewcorp.webwallet.imports.privatbank;
 
+import com.andrewcorp.webwallet.imports.StatementRecord;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -40,7 +41,8 @@ public record PrivatStatement(
             BigDecimal cardAmount,
             BigDecimal fee,
             BigDecimal discount,
-            BigDecimal balanceAfter) {
+            BigDecimal balanceAfter)
+            implements StatementRecord {
 
         /** Bank category: the text before the first comma of the details, e.g. "Супермаркети та продукти". */
         public String bankCategory() {

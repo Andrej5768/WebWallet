@@ -15,6 +15,7 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "app")
 public record AppProperties(
         @NotBlank String frontendUrl,
+        String publicUrl,
         @NotNull Mail mail,
         @NotNull Cors cors,
         @NotNull Jwt jwt,
@@ -23,6 +24,14 @@ public record AppProperties(
         @NotNull Telegram telegram,
         @NotNull Android android,
         @NotNull Demo demo) {
+
+    /**
+     * {@code publicUrl} is the address the backend is reached at from outside, for webhooks and one-click links;
+     * empty when it has none (local development), never null and without a slash at the end.
+     */
+    public AppProperties {
+        publicUrl = publicUrl == null ? "" : publicUrl.replaceAll("/+$", "");
+    }
 
     /**
      * The demo sandbox: an account opened without registration, filled with example data and deleted after

@@ -13,6 +13,7 @@ class SecurityConfigTest {
     private static AppProperties properties(String secret) {
         return new AppProperties(
                 "http://localhost",
+                "",
                 new AppProperties.Mail("a@b.c"),
                 new AppProperties.Cors(List.of()),
                 new AppProperties.Jwt(secret, "test", Duration.ofMinutes(15), Duration.ofDays(30)),

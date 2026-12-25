@@ -1,5 +1,6 @@
 package com.andrewcorp.webwallet.imports.monobank;
 
+import com.andrewcorp.webwallet.imports.StatementRecord;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -42,5 +43,6 @@ public record MonobankPdfStatement(
             String operationCurrency,
             BigDecimal fee,
             BigDecimal cashback,
-            BigDecimal balanceAfter) {}
+            BigDecimal balanceAfter)
+            implements StatementRecord {}
 }

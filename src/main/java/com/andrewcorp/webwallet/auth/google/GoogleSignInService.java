@@ -5,6 +5,7 @@ import com.andrewcorp.webwallet.auth.token.TokenHasher;
 import com.andrewcorp.webwallet.auth.token.UserToken;
 import com.andrewcorp.webwallet.auth.token.UserTokenRepository;
 import com.andrewcorp.webwallet.auth.token.UserTokenType;
+import com.andrewcorp.webwallet.common.crypto.Secrets;
 import com.andrewcorp.webwallet.common.error.ApiException;
 import com.andrewcorp.webwallet.common.error.ErrorCode;
 import com.andrewcorp.webwallet.common.util.Texts;
@@ -105,7 +106,7 @@ public class GoogleSignInService {
      */
     @Transactional
     public String callback(String stateCookie, String state, String code, String error, Locale locale) {
-        if (state == null || stateCookie == null || !constantTimeEquals(state, stateCookie)) {
+        if (state == null || stateCookie == null || !Secrets.same(state, stateCookie)) {
             return SIGN_IN_PAGE + "#error=failed";
         }
         Optional<OAuthState> found = states.findByStateHash(TokenHasher.hash(state));
@@ -268,10 +269,6 @@ public class GoogleSignInService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is not available", e);
         }
-    }
-
-    private static boolean constantTimeEquals(String a, String b) {
-        return MessageDigest.isEqual(a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8));
     }
 
     /** Removes the states of sign-ins that were never finished. */

@@ -160,22 +160,12 @@ class QuickEntryService {
         CategoryGuesser.Guess guess = type == TransactionType.TRANSFER || description == null
                 ? new CategoryGuesser.Guess(null, null)
                 : guesser.guess(userId, description, kind(type));
-        TransactionRequest request = new TransactionRequest(
-                type,
-                entry.date(),
-                account.getId(),
-                entry.amount(),
-                to != null ? to.getId() : null,
-                null,
-                null,
-                null,
-                guess.category() != null ? guess.category().getId() : null,
-                null,
-                guess.payee() != null ? guess.payee().getId() : null,
-                null,
-                description,
-                null,
-                null);
+        TransactionRequest request = TransactionRequest.of(type, entry.date(), account.getId(), entry.amount())
+                .to(to != null ? to.getId() : null, null)
+                .category(guess.category() != null ? guess.category().getId() : null)
+                .payee(guess.payee() != null ? guess.payee().getId() : null)
+                .comment(description)
+                .build();
         Long id = transactionService.create(userId, request).id();
         Transaction transaction = transactions.findById(id).orElseThrow();
         return new BotReply(view(transaction, locale, null), mainKeyboard(transaction, locale));
@@ -397,26 +387,24 @@ class QuickEntryService {
         transactionService.update(
                 userId,
                 transaction.getId(),
-                new TransactionRequest(
-                        type,
-                        transaction.getDate(),
-                        accountId,
-                        transaction.getAmount(),
-                        toAccountId,
-                        transfer && transaction.getType() == TransactionType.TRANSFER
-                                ? transaction.getToAmount()
-                                : null,
-                        transfer ? null : transaction.getOriginalAmount(),
-                        transfer ? null : transaction.getOriginalCurrency(),
-                        categoryId,
-                        null,
-                        !transfer && transaction.getPayee() != null
-                                ? transaction.getPayee().getId()
-                                : null,
-                        null,
-                        transaction.getComment(),
-                        transaction.getTags().stream().map(Tag::getId).toList(),
-                        transaction.isAdjustment()));
+                TransactionRequest.of(type, transaction.getDate(), accountId, transaction.getAmount())
+                        .to(
+                                toAccountId,
+                                transfer && transaction.getType() == TransactionType.TRANSFER
+                                        ? transaction.getToAmount()
+                                        : null)
+                        .original(
+                                transfer ? null : transaction.getOriginalAmount(),
+                                transfer ? null : transaction.getOriginalCurrency())
+                        .category(categoryId)
+                        .payee(
+                                !transfer && transaction.getPayee() != null
+                                        ? transaction.getPayee().getId()
+                                        : null)
+                        .comment(transaction.getComment())
+                        .tags(transaction.getTags().stream().map(Tag::getId).toList())
+                        .adjustment(transaction.isAdjustment())
+                        .build());
     }
 
     private Account sameCurrency(Transaction transaction, Long accountId) {

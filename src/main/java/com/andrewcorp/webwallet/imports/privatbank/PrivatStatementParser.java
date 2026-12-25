@@ -3,6 +3,7 @@ package com.andrewcorp.webwallet.imports.privatbank;
 import com.andrewcorp.webwallet.common.error.ApiException;
 import com.andrewcorp.webwallet.common.error.ErrorCode;
 import com.andrewcorp.webwallet.common.util.Amounts;
+import com.andrewcorp.webwallet.imports.StatementRecord;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -105,7 +106,7 @@ public class PrivatStatementParser {
         BigDecimal closing = headerNumber(CLOSING, text);
         List<String> warnings = new ArrayList<>();
         checkRecordCount(body, records, warnings);
-        checkBalanceChain(records, warnings);
+        StatementRecord.checkBalanceChain(records, warnings);
         checkTotals(records, opening, closing, headerNumber(SPENT, text), headerNumber(RECEIVED, text), warnings);
 
         return new PrivatStatement(
@@ -141,21 +142,6 @@ public class PrivatStatementParser {
         if (anchors != records.size()) {
             warnings.add("Parsed " + records.size() + " of " + anchors
                     + " operations: the statement has an unsupported format");
-        }
-    }
-
-    /** With records newest first, the balance before each operation is the balance after the next older one. */
-    private static void checkBalanceChain(List<PrivatStatement.Record> records, List<String> warnings) {
-        for (int i = 0; i + 1 < records.size(); i++) {
-            PrivatStatement.Record newer = records.get(i);
-            PrivatStatement.Record older = records.get(i + 1);
-            BigDecimal expected = older.balanceAfter().add(newer.cardAmount());
-            boolean matches = expected.compareTo(newer.balanceAfter()) == 0
-                    || expected.subtract(newer.fee()).compareTo(newer.balanceAfter()) == 0;
-            if (!matches) {
-                warnings.add("Balance does not add up between the operations of " + older.date() + " " + older.time()
-                        + " and " + newer.date() + " " + newer.time() + ": an operation may be missing");
-            }
         }
     }
 
