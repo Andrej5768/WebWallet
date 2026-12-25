@@ -21,6 +21,14 @@ wallet.andrew-dev.org {
 		respond 404
 	}
 
+	# Android App Links: the apps allowed to open the links of this domain. The fingerprints are those of the Play
+	# App Signing key and of the upload key. The debug key is shared in the app repository, so the dev build is
+	# deliberately absent: anyone could sign an app with it and receive the links from emails.
+	handle /.well-known/assetlinks.json {
+		header Content-Type application/json
+		respond `[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"org.andrewdev.webwallet","sha256_cert_fingerprints":["39:87:5B:99:63:AB:F2:A5:4D:0E:91:70:C0:17:73:C4:2E:57:45:BA:1F:6E:24:9D:AA:26:2E:26:2E:24:B8:B0","A4:4B:29:0B:BB:A9:57:B3:D1:ED:3A:6A:7D:46:F2:6D:F7:43:90:F5:6F:4F:43:C9:29:BC:FC:73:F8:D1:4F:7A"]}}]` 200
+	}
+
 	handle {
 		root * /srv/webwallet
 		# Hashed file names of the build never change, index.html must always be fresh
