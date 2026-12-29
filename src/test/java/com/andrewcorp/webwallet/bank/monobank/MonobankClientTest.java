@@ -11,6 +11,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.andrewcorp.webwallet.common.error.ApiException;
 import com.andrewcorp.webwallet.common.error.ErrorCode;
+import com.andrewcorp.webwallet.common.web.ExternalCalls;
 import java.security.KeyPair;
 import java.time.Clock;
 import java.time.Instant;
@@ -195,12 +196,16 @@ class MonobankClientTest {
         server.expect(requestTo("https://mono.test/personal/client-info"))
                 .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
         assertThatThrownBy(() -> client.clientInfo("token"))
+                .isNotInstanceOf(ExternalCalls.Refused.class)
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.EXTERNAL_SERVICE_UNAVAILABLE));
     }
 
-    /** The error code is the same for a request limit and a refused request; the log tells them apart. */
+    /**
+     * The error code is the same for a request limit and a refused request; the log tells them apart, and so does
+     * the type of the error: a refused request is not worth repeating.
+     */
     @Test
     void answerOfTheBankToAFailedRequestIsLogged(CapturedOutput output) {
         server.expect(requestTo("https://mono.test/personal/statement/acc-1/1789000000/1789900000"))
@@ -210,7 +215,7 @@ class MonobankClientTest {
 
         assertThatThrownBy(() -> client.statement(
                         "secret-token", "acc-1", Instant.ofEpochSecond(1789000000), Instant.ofEpochSecond(1789900000)))
-                .isInstanceOf(ApiException.class);
+                .isInstanceOf(ExternalCalls.Refused.class);
 
         assertThat(output.getOut())
                 .contains("External service answered 400: {\"errorDescription\": \"Value field 'to' out of bounds\"}")
