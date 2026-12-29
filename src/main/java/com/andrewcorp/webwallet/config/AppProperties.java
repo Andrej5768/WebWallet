@@ -36,12 +36,26 @@ public record AppProperties(
     /**
      * The demo sandbox: an account opened without registration, filled with example data and deleted after
      * {@code ttl}. {@code maxPerIp} sandboxes per {@code window} from one client IP.
+     *
+     * @param profile which example data a new sandbox gets
      */
     public record Demo(
             @DefaultValue("true") boolean enabled,
             @DefaultValue("24h") @NotNull Duration ttl,
             @DefaultValue("5") @Positive int maxPerIp,
-            @DefaultValue("1h") @NotNull Duration window) {}
+            @DefaultValue("1h") @NotNull Duration window,
+            @DefaultValue("standard") @NotNull DemoProfile profile) {}
+
+    /** The example data of a demo sandbox. */
+    public enum DemoProfile {
+        /** A few accounts and four tidy months: what a visitor of the product sees. */
+        STANDARD,
+        /**
+         * Many accounts, long names and more than a year of operations, for checking the screens on a server that
+         * is not production.
+         */
+        HEAVY
+    }
 
     /** A page of the web client, e.g. {@code /transactions}; a slash at the end of the configured URL is ignored. */
     public String frontendUrl(String path) {

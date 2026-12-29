@@ -66,6 +66,8 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
       TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      # The example data of a demo sandbox: standard, or heavy for checking the screens on a staging server
+      APP_DEMO_PROFILE: ${APP_DEMO_PROFILE:-standard}
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:

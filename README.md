@@ -92,7 +92,9 @@ Configuration is done with environment variables: `DB_URL`, `DB_USERNAME`, `DB_P
 (a regular expression of reverse proxy addresses allowed to set `X-Forwarded-For`, loopback by default),
 `API_DOCS_ENABLED`, `REFRESH_COOKIE_SECURE`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` and
 `TELEGRAM_WEBHOOK_SECRET` (the Telegram bot, see below), `APP_DEMO_ENABLED` and `APP_DEMO_TTL` (the demo sandbox
-opened without registration, on by default and deleted after a day), `APP_ANDROID_MIN_VERSION_CODE`,
+opened without registration, on by default and deleted after a day), `APP_DEMO_PROFILE` (`standard`, or `heavy` for a
+sandbox with many accounts and a year of operations, meant for checking the screens on a staging server),
+`APP_ANDROID_MIN_VERSION_CODE`,
 `APP_ANDROID_LATEST_VERSION_CODE` and `APP_ANDROID_STORE_URL` (the versions of the Android app the server supports,
 returned by `GET /api/v1/app/config`)
 (see `src/main/resources/application.properties`).

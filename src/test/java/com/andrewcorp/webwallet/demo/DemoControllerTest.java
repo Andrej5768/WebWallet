@@ -11,6 +11,7 @@ import com.andrewcorp.webwallet.TestClock;
 import com.andrewcorp.webwallet.auth.dto.TokenResponse;
 import com.andrewcorp.webwallet.ledger.account.AccountService;
 import com.andrewcorp.webwallet.user.User;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -29,6 +31,9 @@ class DemoControllerTest extends AbstractIntegrationTest {
 
     @Autowired
     private AccountService accountService;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void demoStartsASessionInAFilledSandbox() throws Exception {
@@ -83,6 +88,32 @@ class DemoControllerTest extends AbstractIntegrationTest {
                 .allSatisfy(account -> assertThat(account.balance())
                         .as("%s on %s", account.name(), day)
                         .isNotNegative());
+    }
+
+    /**
+     * The standard profile is the default, and its data does not move when the heavy one changes: a sandbox opened on
+     * 2026-12-29 has the accounts, the operations and the totals it had before there were profiles.
+     */
+    @Test
+    void theDefaultProfileIsTheStandardSandboxAsItWas() throws Exception {
+        TestClock.INSTANCE.set(Instant.parse("2026-12-29T10:00:00Z"));
+        mockMvc.perform(startDemo()).andExpect(status().isOk());
+
+        assertThat(count("accounts")).isEqualTo(6);
+        assertThat(count("transactions")).isEqualTo(163);
+        assertThat(jdbc.queryForObject("select sum(amount) from transactions", BigDecimal.class))
+                .isEqualByComparingTo("453762.99");
+        assertThat(count("recurring_payments")).isEqualTo(4);
+        assertThat(count("goals")).isEqualTo(2);
+        assertThat(count("budget_assignments")).isEqualTo(11);
+        assertThat(count("tags")).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from categories where sort_order >= 100", Integer.class))
+                .as("categories of the heavy profile")
+                .isZero();
+    }
+
+    private int count(String table) {
+        return jdbc.queryForObject("select count(*) from " + table, Integer.class);
     }
 
     @Test
