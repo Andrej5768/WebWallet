@@ -105,7 +105,8 @@ public final class MonobankDtos {
      * @param nextSyncAt    when the accounts are requested next; in the past while a synchronization is in progress
      *                      (e.g. the history is being loaded), null when nothing is scheduled (MANUAL mode)
      * @param nextRequestAt the earliest moment the bank can be asked again: it allows one request a minute, so a
-     *                      synchronization asked for now starts then; null before the first request
+     *                      synchronization asked for now starts then, and later while its requests keep failing; null
+     *                      before the first request
      */
     public record ConnectionResponse(
             String clientName,

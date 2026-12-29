@@ -78,6 +78,11 @@ public class MonobankService {
     static final Duration MAX_HOLD_WINDOW = Duration.ofDays(30);
     /** Monobank allows one request a minute per token; one second of margin. */
     static final Duration REQUEST_INTERVAL = Duration.ofSeconds(61);
+    /**
+     * A request that failed is repeated after a pause that doubles with every failure in a row, up to this: asking a
+     * bank that refuses every minute, day and night, helps nobody.
+     */
+    static final Duration MAX_RETRY_PAUSE = Duration.ofHours(1);
 
     private static final int DEFAULT_HISTORY_DAYS = 31;
     /** Each month of history takes a request a minute; years of it would block the synchronization for hours. */
@@ -315,7 +320,7 @@ public class MonobankService {
         connection.setClientName(info.name());
         connection.setLastRequestAt(now);
         connection.setInfoRefreshedAt(now);
-        connection.setLastError(null);
+        connection.requestSucceeded();
         applySchedule(
                 connection, settings.syncMode(), settings.windowStart(), settings.windowEnd(), settings.dailyAt());
         if (authMode == BankAuthMode.PROVIDER) {
@@ -379,6 +384,7 @@ public class MonobankService {
         if (connection.getNextSyncAt() == null || connection.getNextSyncAt().isAfter(now)) {
             connection.setNextSyncAt(now);
         }
+        connection.forgetFailures();
         return status(connection);
     }
 
@@ -455,26 +461,36 @@ public class MonobankService {
         if (request == null) {
             return false;
         }
+        try {
+            ask(connectionId, request);
+        } catch (ApiException e) {
+            // Says which request the bank refused; its answer is logged where the request is made
+            log.warn("Monobank request of connection {} failed: {}", connectionId, request.subject());
+            throw e;
+        }
+        return true;
+    }
+
+    private void ask(Long connectionId, SyncRequest request) {
         if (request.info()) {
             ClientInfo info = request.provider()
                     ? client.clientInfoAsProvider(request.token())
                     : client.clientInfo(request.token());
             tx.executeWithoutResult(status -> applyInfo(connectionId, info, request.requestedAt()));
-            return true;
+            return;
         }
         if (request.webhookUrl() != null) {
             client.setWebhook(request.token(), request.webhookUrl());
             tx.executeWithoutResult(status -> connections.findById(connectionId).ifPresent(connection -> {
                 connection.setWebhookRegistered(!request.webhookUrl().isEmpty());
-                connection.setLastError(null);
+                connection.requestSucceeded();
             }));
-            return true;
+            return;
         }
         List<StatementItem> items = request.provider()
                 ? client.statementAsProvider(request.token(), request.externalAccountId(), request.from(), request.to())
                 : client.statement(request.token(), request.externalAccountId(), request.from(), request.to());
         tx.executeWithoutResult(status -> applyStatement(connectionId, request, items));
-        return true;
     }
 
     /**
@@ -492,7 +508,19 @@ public class MonobankService {
             Instant gapTo,
             Instant syncedUntil,
             Instant requestedAt,
-            boolean info) {}
+            boolean info) {
+
+        /** For the log: what is asked, without the token and the bank account. */
+        String subject() {
+            if (info) {
+                return "accounts";
+            }
+            if (webhookUrl != null) {
+                return webhookUrl.isEmpty() ? "webhook removal" : "webhook registration";
+            }
+            return "statement of link " + linkId + " from " + from + " to " + to;
+        }
+    }
 
     private SyncRequest nextRequest(Long connectionId) {
         BankConnection connection = connections.findById(connectionId).orElse(null);
@@ -574,7 +602,7 @@ public class MonobankService {
             return;
         }
         connection.setInfoRefreshedAt(requestedAt);
-        connection.setLastError(null);
+        connection.requestSucceeded();
         for (MonobankClient.BankAccount bankAccount : Lists.orEmpty(info.accounts())) {
             links.findByConnectionAndExternalAccountId(connection, bankAccount.id())
                     .ifPresent(link -> {
@@ -590,7 +618,7 @@ public class MonobankService {
         if (connection == null) {
             return;
         }
-        connection.setLastError(null);
+        connection.requestSucceeded();
         BankAccountLink link = links.findById(request.linkId())
                 .filter(candidate -> candidate.getConnection().getId().equals(connectionId))
                 .orElse(null);
@@ -682,19 +710,34 @@ public class MonobankService {
 
     /**
      * Ids of the connections that have something to do (a due synchronization, the webhook to register or remove)
-     * and may make a request now without exceeding the Monobank limit.
+     * and may make a request now: without exceeding the Monobank limit, and after the pause of the failed requests.
      */
     @Transactional(readOnly = true)
     public List<Long> dueConnections() {
         Instant now = clock.instant();
-        return connections.findDue(BankProvider.MONOBANK, now, now.minus(REQUEST_INTERVAL), !publicUrl.isEmpty());
+        return connections
+                .findDue(BankProvider.MONOBANK, now, now.minus(REQUEST_INTERVAL), !publicUrl.isEmpty())
+                .stream()
+                .filter(connection -> !nextRequestAt(connection).isAfter(now))
+                .map(BankConnection::getId)
+                .toList();
+    }
+
+    /** The earliest moment of the next request; a connection that made none may ask at once. */
+    private static Instant nextRequestAt(BankConnection connection) {
+        if (connection.getLastRequestAt() == null) {
+            return Instant.MIN;
+        }
+        // 61 seconds, then 2, 4, 8, 16 and 32 minutes, then an hour
+        Duration pause = REQUEST_INTERVAL.multipliedBy(1L << Math.min(connection.getFailures(), 6));
+        return connection.getLastRequestAt().plus(pause.compareTo(MAX_RETRY_PAUSE) > 0 ? MAX_RETRY_PAUSE : pause);
     }
 
     @Transactional
     public void recordError(Long connectionId, String error) {
         connections.findById(connectionId).ifPresent(connection -> {
             connection.setLastRequestAt(clock.instant());
-            connection.setLastError(error);
+            connection.requestFailed(error);
         });
     }
 
@@ -844,9 +887,7 @@ public class MonobankService {
                 connection.getWindowEnd(),
                 connection.getDailyAt(),
                 connection.getNextSyncAt(),
-                connection.getLastRequestAt() == null
-                        ? null
-                        : connection.getLastRequestAt().plus(REQUEST_INTERVAL),
+                connection.getLastRequestAt() == null ? null : nextRequestAt(connection),
                 linkResponses);
     }
 

@@ -21,13 +21,13 @@ public interface BankConnectionRepository extends JpaRepository<BankConnection, 
     Optional<BankConnection> findLockedById(Long id);
 
     /**
-     * Ids of the connections that may make a request (the last one was at or before {@code lastRequestBefore}) and
-     * have something to do: a synchronization is due, or the webhook has to be registered or removed.
+     * The connections that may make a request (the last one was at or before {@code lastRequestBefore}) and have
+     * something to do: a synchronization is due, or the webhook has to be registered or removed.
      *
      * @param webhooks whether webhooks can be registered (the public URL of the backend is known)
      */
     @Query("""
-            select c.id from BankConnection c
+            select c from BankConnection c
             where c.provider = :provider
               and (c.lastRequestAt is null or c.lastRequestAt <= :lastRequestBefore)
               and (c.nextSyncAt <= :now
@@ -36,5 +36,5 @@ public interface BankConnectionRepository extends JpaRepository<BankConnection, 
                    or (c.webhookRegistered = true
                        and (c.syncMode <> com.andrewcorp.webwallet.bank.SyncMode.WEBHOOK or :webhooks = false)))
             order by c.nextSyncAt, c.id""")
-    List<Long> findDue(BankProvider provider, Instant now, Instant lastRequestBefore, boolean webhooks);
+    List<BankConnection> findDue(BankProvider provider, Instant now, Instant lastRequestBefore, boolean webhooks);
 }

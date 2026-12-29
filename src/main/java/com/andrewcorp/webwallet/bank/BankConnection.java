@@ -47,6 +47,10 @@ public class BankConnection {
 
     private String lastError;
 
+    /** Requests that failed in a row: the more of them, the longer the pause before the next one. */
+    @Column(nullable = false)
+    private int failures;
+
     @Column(nullable = false)
     private boolean webhookRegistered;
 
@@ -150,8 +154,23 @@ public class BankConnection {
         return lastError;
     }
 
-    public void setLastError(String lastError) {
-        this.lastError = lastError;
+    public int getFailures() {
+        return failures;
+    }
+
+    public void requestSucceeded() {
+        lastError = null;
+        failures = 0;
+    }
+
+    public void requestFailed(String error) {
+        lastError = error;
+        failures++;
+    }
+
+    /** The next request is made without the pause of the failures, e.g. when the user asks to try again. */
+    public void forgetFailures() {
+        failures = 0;
     }
 
     public boolean isWebhookRegistered() {
