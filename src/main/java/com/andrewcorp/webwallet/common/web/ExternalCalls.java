@@ -18,6 +18,14 @@ public final class ExternalCalls {
 
     private ExternalCalls() {}
 
+    /** The service found the request itself wrong (it answered 400): asked again, it answers the same. */
+    public static final class Refused extends ApiException {
+
+        public Refused() {
+            super(ErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
+        }
+    }
+
     /**
      * Runs a request of a service with the key of the server rather than a token of the user, e.g. market data: any
      * failure is {@link ErrorCode#EXTERNAL_SERVICE_UNAVAILABLE}, never the token error that asks the user for a new one.
@@ -32,8 +40,9 @@ public final class ExternalCalls {
 
     /**
      * Runs the request; a rejected token becomes {@link ErrorCode#INVALID_EXTERNAL_TOKEN}, any other failure
-     * {@link ErrorCode#EXTERNAL_SERVICE_UNAVAILABLE}. What the service answered goes to the log: the error code alone
-     * does not tell a request limit from a refused request or a network failure.
+     * {@link ErrorCode#EXTERNAL_SERVICE_UNAVAILABLE}, as {@link Refused} when the service found the request wrong.
+     * What the service answered goes to the log: the error code alone does not tell a request limit from a refused
+     * request or a network failure.
      */
     public static <T> T call(Supplier<T> request) {
         try {
@@ -42,6 +51,9 @@ public final class ExternalCalls {
             log.warn("External service answered {}: {}", e.getStatusCode().value(), brief(e.getResponseBodyAsString()));
             if (e.getStatusCode() == HttpStatus.UNAUTHORIZED || e.getStatusCode() == HttpStatus.FORBIDDEN) {
                 throw new ApiException(ErrorCode.INVALID_EXTERNAL_TOKEN);
+            }
+            if (e.getStatusCode() == HttpStatus.BAD_REQUEST) {
+                throw new Refused();
             }
             throw new ApiException(ErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
         } catch (RestClientException e) {

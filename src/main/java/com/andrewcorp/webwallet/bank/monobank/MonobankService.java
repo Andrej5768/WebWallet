@@ -24,6 +24,7 @@ import com.andrewcorp.webwallet.common.crypto.SecretCipher;
 import com.andrewcorp.webwallet.common.crypto.Secrets;
 import com.andrewcorp.webwallet.common.error.ApiException;
 import com.andrewcorp.webwallet.common.util.Lists;
+import com.andrewcorp.webwallet.common.web.ExternalCalls;
 import com.andrewcorp.webwallet.config.AppProperties;
 import com.andrewcorp.webwallet.ledger.account.Account;
 import com.andrewcorp.webwallet.ledger.account.AccountRepository;
@@ -487,9 +488,22 @@ public class MonobankService {
             }));
             return;
         }
-        List<StatementItem> items = request.provider()
-                ? client.statementAsProvider(request.token(), request.externalAccountId(), request.from(), request.to())
-                : client.statement(request.token(), request.externalAccountId(), request.from(), request.to());
+        List<StatementItem> items;
+        try {
+            items = request.provider()
+                    ? client.statementAsProvider(
+                            request.token(), request.externalAccountId(), request.from(), request.to())
+                    : client.statement(request.token(), request.externalAccountId(), request.from(), request.to());
+        } catch (ExternalCalls.Refused e) {
+            // Only a whole period of the history is given up: the newest one and a gap are asked for again
+            if (request.gapTo() != null || !request.to().isBefore(request.requestedAt())) {
+                throw e;
+            }
+            log.warn(
+                    "Monobank refused the {} of connection {}: the period is skipped", request.subject(), connectionId);
+            tx.executeWithoutResult(status -> skipPeriod(connectionId, request));
+            return;
+        }
         tx.executeWithoutResult(status -> applyStatement(connectionId, request, items));
     }
 
@@ -619,14 +633,8 @@ public class MonobankService {
             return;
         }
         connection.requestSucceeded();
-        BankAccountLink link = links.findById(request.linkId())
-                .filter(candidate -> candidate.getConnection().getId().equals(connectionId))
-                .orElse(null);
-        // Unlinked or synchronized by someone else in the meantime
-        if (link == null
-                || link.getAccount() == null
-                || !link.getSyncedUntil().equals(request.syncedUntil())
-                || !Objects.equals(link.getGapTo(), request.gapTo())) {
+        BankAccountLink link = requestedLink(connectionId, request).orElse(null);
+        if (link == null) {
             return;
         }
         Instant to = request.to();
@@ -654,6 +662,29 @@ public class MonobankService {
                 alignCreatedAccount(link);
             }
         }
+    }
+
+    /**
+     * Moves the link past a period of its history the bank will not give: it answered 400 to a month of one account
+     * that it gave for the others. Asked again and again, that account stayed the most behind, and since the most
+     * behind one is requested first, no other account was synchronized either.
+     */
+    private void skipPeriod(Long connectionId, SyncRequest request) {
+        BankConnection connection = connections.findLockedById(connectionId).orElse(null);
+        if (connection == null) {
+            return;
+        }
+        connection.requestSucceeded();
+        requestedLink(connectionId, request).ifPresent(link -> link.setSyncedUntil(request.to()));
+    }
+
+    /** The link the statement was asked for, unless it was unlinked or synchronized by someone else meanwhile. */
+    private Optional<BankAccountLink> requestedLink(Long connectionId, SyncRequest request) {
+        return links.findById(request.linkId())
+                .filter(link -> link.getConnection().getId().equals(connectionId))
+                .filter(link -> link.getAccount() != null
+                        && link.getSyncedUntil().equals(request.syncedUntil())
+                        && Objects.equals(link.getGapTo(), request.gapTo()));
     }
 
     /** Imports an operation pushed by Monobank. Unknown secrets and accounts are ignored. */

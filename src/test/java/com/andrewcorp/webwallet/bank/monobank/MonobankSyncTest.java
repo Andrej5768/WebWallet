@@ -1,6 +1,7 @@
 package com.andrewcorp.webwallet.bank.monobank;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -33,6 +34,7 @@ import com.andrewcorp.webwallet.bank.monobank.MonobankClient.StatementItem;
 import com.andrewcorp.webwallet.common.crypto.SecretCipher;
 import com.andrewcorp.webwallet.common.error.ApiException;
 import com.andrewcorp.webwallet.common.error.ErrorCode;
+import com.andrewcorp.webwallet.common.web.ExternalCalls;
 import com.andrewcorp.webwallet.currency.ExchangeRate;
 import com.andrewcorp.webwallet.currency.ExchangeRateRepository;
 import com.andrewcorp.webwallet.ledger.account.Account;
@@ -565,6 +567,43 @@ class MonobankSyncTest extends AbstractIntegrationTest {
         unlinkAllBut("mono-black");
 
         assertThat(syncAll()).isEqualTo(3);
+    }
+
+    /**
+     * What the log of the server showed: the bank refused the first month of the history of one account, which then
+     * stayed the most behind for good, so that no account was requested again.
+     */
+    @Test
+    void periodOfTheHistoryTheBankRefusesIsSkipped() throws Exception {
+        Instant opened = Instant.now().minus(35, ChronoUnit.DAYS);
+        statements.put("mono-jar", List.of(item("jar-1", hoursAgo(30), "Top up", null, 10_000, 60_000)));
+        when(client.statement(eq(TOKEN), eq("mono-jar"), any(), any())).thenAnswer(invocation -> {
+            if (invocation.<Instant>getArgument(3).isBefore(opened)) {
+                throw new ExternalCalls.Refused();
+            }
+            return statements.get("mono-jar");
+        });
+        connect(LocalDate.now().minusDays(70));
+
+        syncAll();
+
+        Instant recently = Instant.now().minus(1, ChronoUnit.MINUTES);
+        assertThat(link("mono-jar").getSyncedUntil()).isAfter(recently);
+        assertThat(link("mono-black").getSyncedUntil()).isAfter(recently);
+        assertThat(connection().getLastError()).isNull();
+        assertThat(userTransactions()).hasSize(1);
+    }
+
+    /** The newest period is asked for again: what the bank refuses today may be a failure of the bank. */
+    @Test
+    void refusedNewestPeriodIsAnError() throws Exception {
+        connect(LocalDate.now().minusDays(5));
+        doThrow(new ExternalCalls.Refused()).when(client).statement(anyString(), eq("mono-jar"), any(), any());
+        Instant before = link("mono-jar").getSyncedUntil();
+
+        assertThatThrownBy(this::syncAll).isInstanceOf(ExternalCalls.Refused.class);
+
+        assertThat(link("mono-jar").getSyncedUntil()).isEqualTo(before);
     }
 
     @Test
