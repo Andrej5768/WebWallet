@@ -43,6 +43,10 @@ public class DemoData {
     private static final int MONTHS_BACK = 3;
     private static final long SEED = 20261026L;
     private static final int BATCH = 100;
+    private static final int CASH_AT_START = 1500;
+    private static final int CASH_WITHDRAWN = 4000;
+    /** Lent to a friend from the wallet a few weeks ago; the wallet always keeps this much for it. */
+    private static final int CASH_LENT = 2000;
 
     private final AccountService accounts;
     private final TransactionService transactions;
@@ -78,7 +82,9 @@ public class DemoData {
         LocalDate today = LocalDate.now(clock.withZone(ZoneId.of("Europe/Kyiv")));
         Names names = new Names(userId, locale);
         Long card = account(userId, names.text("demo.account.card"), AccountType.CARD, "UAH", "0", null);
-        Long cash = account(userId, names.text("demo.account.cash"), AccountType.CASH, "UAH", "1500", null);
+        Long cashId = account(
+                userId, names.text("demo.account.cash"), AccountType.CASH, "UAH", String.valueOf(CASH_AT_START), null);
+        Wallet cash = new Wallet(cashId);
         Long credit = account(userId, names.text("demo.account.credit"), AccountType.CREDIT_CARD, "UAH", "0", "20000");
         Long deposit = account(userId, names.text("demo.account.deposit"), AccountType.DEPOSIT, "UAH", "50000", null);
         Long usd = account(userId, names.text("demo.account.usd"), AccountType.CARD, "USD", "1200", null);
@@ -90,7 +96,7 @@ public class DemoData {
         for (LocalDate day = start; !day.isAfter(today); day = day.plusDays(1)) {
             operations.addAll(dayOperations(day, today, random, names, card, cash, credit, deposit));
         }
-        operations.addAll(oneOffs(today, names, card, cash, usd, debts));
+        operations.addAll(oneOffs(today, names, card, cashId, usd, debts));
         for (int from = 0; from < operations.size(); from += BATCH) {
             transactions.createAll(userId, operations.subList(from, Math.min(from + BATCH, operations.size())));
         }
@@ -132,7 +138,7 @@ public class DemoData {
             Random random,
             Names names,
             Long card,
-            Long cash,
+            Wallet cash,
             Long credit,
             Long deposit) {
         List<TransactionRequest> list = new ArrayList<>();
@@ -155,7 +161,8 @@ public class DemoData {
         // Cash is taken out of the card every month: groceries are sometimes paid in cash and a lent debt comes from
         // it, and a wallet below zero would look like a mistake.
         if (dom == 3) {
-            list.add(transfer(day, card, cash, "4000", null));
+            list.add(transfer(day, card, cash.account, String.valueOf(CASH_WITHDRAWN), null));
+            cash.left += CASH_WITHDRAWN;
         }
         if (dom == 6) {
             list.add(transfer(day, card, deposit, "5000", null));
@@ -165,10 +172,12 @@ public class DemoData {
         }
         if (dow == DayOfWeek.MONDAY || dow == DayOfWeek.THURSDAY || dow == DayOfWeek.SATURDAY) {
             String shop = random.nextBoolean() ? "Сільпо" : "АТБ";
+            boolean inCash = random.nextInt(4) == 0;
+            String sum = amount(random, 300, 1500);
             list.add(expense(
                     day,
-                    random.nextInt(4) == 0 ? cash : card,
-                    amount(random, 300, 1500),
+                    inCash && cash.pays(Integer.parseInt(sum)) ? cash.account : card,
+                    sum,
                     names.category("groceries"),
                     shop,
                     null));
@@ -207,7 +216,7 @@ public class DemoData {
     private List<TransactionRequest> oneOffs(LocalDate today, Names names, Long card, Long cash, Long usd, Long debts) {
         List<TransactionRequest> list = new ArrayList<>();
         String person = names.text("demo.person");
-        list.add(debt(today.minusDays(40), cash, debts, "2000", person));
+        list.add(debt(today.minusDays(40), cash, debts, String.valueOf(CASH_LENT), person));
         list.add(debt(today.minusDays(12), debts, cash, "1000", person));
         list.add(expense(today.minusDays(20), usd, "49.99", names.category("subscriptions"), "Steam", null));
         list.add(expense(
@@ -365,6 +374,29 @@ public class DemoData {
                 .to(to, new BigDecimal(amount))
                 .payeeName(person)
                 .build();
+    }
+
+    /**
+     * The cash account and what is in it on the day being filled. Which purchases fall on cash depends on the
+     * weekdays of the months filled, so on some dates they added up to more than the wallet held; a purchase the
+     * wallet cannot cover goes to the card.
+     */
+    private static final class Wallet {
+        private final Long account;
+        private int left = CASH_AT_START;
+
+        private Wallet(Long account) {
+            this.account = account;
+        }
+
+        /** Takes the amount out if that leaves the money lent to the friend, and says whether it did. */
+        private boolean pays(int amount) {
+            if (left - amount < CASH_LENT) {
+                return false;
+            }
+            left -= amount;
+            return true;
+        }
     }
 
     /** A whole amount between the bounds. */

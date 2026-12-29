@@ -7,12 +7,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.andrewcorp.webwallet.AbstractIntegrationTest;
+import com.andrewcorp.webwallet.TestClock;
 import com.andrewcorp.webwallet.auth.dto.TokenResponse;
+import com.andrewcorp.webwallet.ledger.account.AccountService;
 import com.andrewcorp.webwallet.user.User;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -21,6 +26,9 @@ class DemoControllerTest extends AbstractIntegrationTest {
 
     @Autowired
     private DemoService demoService;
+
+    @Autowired
+    private AccountService accountService;
 
     @Test
     void demoStartsASessionInAFilledSandbox() throws Exception {
@@ -55,6 +63,26 @@ class DemoControllerTest extends AbstractIntegrationTest {
 
         List<Map<String, Object>> planned = jsonList(get("/api/v1/recurring").header("Authorization", authorization));
         assertThat(planned).hasSize(4);
+    }
+
+    /**
+     * Which purchases are paid in cash depends on the weekdays of the months filled. 2026-12-29 is the day the wallet
+     * came out at -1155; the others are the days around the monthly withdrawal and the ends of short and long months.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-12-29", "2027-01-02", "2027-01-03", "2027-02-28", "2027-03-31", "2027-07-15"})
+    void noDemoAccountIsBelowZeroWhateverTheDay(String day) throws Exception {
+        TestClock.INSTANCE.set(Instant.parse(day + "T10:00:00Z"));
+        mockMvc.perform(startDemo()).andExpect(status().isOk());
+        // Read past the API: an access token issued on a day gone by has expired for the real clock
+        Long sandbox =
+                users.findAll().stream().map(User::getId).max(Long::compare).orElseThrow();
+
+        assertThat(accountService.list(sandbox))
+                .isNotEmpty()
+                .allSatisfy(account -> assertThat(account.balance())
+                        .as("%s on %s", account.name(), day)
+                        .isNotNegative());
     }
 
     @Test
