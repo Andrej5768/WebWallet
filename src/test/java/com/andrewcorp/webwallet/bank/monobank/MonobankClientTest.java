@@ -18,12 +18,16 @@ import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+@ExtendWith(OutputCaptureExtension.class)
 class MonobankClientTest {
 
     private static final Instant NOW = Instant.ofEpochSecond(1790000000);
@@ -194,5 +198,23 @@ class MonobankClientTest {
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.EXTERNAL_SERVICE_UNAVAILABLE));
+    }
+
+    /** The error code is the same for a request limit and a refused request; the log tells them apart. */
+    @Test
+    void answerOfTheBankToAFailedRequestIsLogged(CapturedOutput output) {
+        server.expect(requestTo("https://mono.test/personal/statement/acc-1/1789000000/1789900000"))
+                .andRespond(withStatus(HttpStatus.BAD_REQUEST)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"errorDescription\": \"Value field 'to' out of bounds\"}"));
+
+        assertThatThrownBy(() -> client.statement(
+                        "secret-token", "acc-1", Instant.ofEpochSecond(1789000000), Instant.ofEpochSecond(1789900000)))
+                .isInstanceOf(ApiException.class);
+
+        assertThat(output.getOut())
+                .contains("External service answered 400: {\"errorDescription\": \"Value field 'to' out of bounds\"}")
+                .doesNotContain("secret-token")
+                .doesNotContain("acc-1");
     }
 }

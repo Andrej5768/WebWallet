@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.atMost;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -1158,5 +1161,42 @@ class MonobankSyncTest extends AbstractIntegrationTest {
 
         assertThat(connection().getLastError()).isEqualTo("EXTERNAL_SERVICE_UNAVAILABLE");
         assertThat(service.dueConnections()).isEmpty();
+    }
+
+    /**
+     * What the log of the server showed: with the bank refusing every request, a connection synchronized once a day
+     * asked again every 75 seconds, some 1,150 times a day.
+     */
+    @Test
+    void refusedRequestsAreRepeatedLessAndLessOften() throws Exception {
+        connect(LocalDate.now().minusDays(5));
+        json(putJson("/api/v1/banks/monobank/schedule", Map.of("syncMode", "DAILY"), auth), 200);
+        doThrow(new ApiException(ErrorCode.EXTERNAL_SERVICE_UNAVAILABLE))
+                .when(client)
+                .statement(anyString(), anyString(), any(), any());
+
+        // The task runs every 15 seconds, here for six hours
+        Instant start = Instant.now();
+        for (int tick = 1; tick <= 6 * 240; tick++) {
+            TestClock.INSTANCE.set(start.plusSeconds(15L * tick));
+            task.sync();
+        }
+
+        // The pause doubles with every failure, up to an hour: about ten requests instead of 288
+        verify(client, atLeast(6)).statement(anyString(), anyString(), any(), any());
+        verify(client, atMost(12)).statement(anyString(), anyString(), any(), any());
+        assertThat(service.dueConnections()).isEmpty();
+
+        // The user asks: the request is made without the pause
+        Map<String, Object> asked = json(postJson("/api/v1/banks/monobank/sync", Map.of(), auth), 200);
+        assertThat(Instant.parse((String) asked.get("nextRequestAt"))).isBefore(TestClock.INSTANCE.instant());
+        assertThat(service.dueConnections()).containsExactly(connection().getId());
+
+        // The bank answers again: the usual pace is back
+        doAnswer(invocation -> List.of()).when(client).statement(anyString(), anyString(), any(), any());
+        task.sync();
+        assertThat(connection().getLastError()).isNull();
+        TestClock.INSTANCE.set(TestClock.INSTANCE.instant().plus(MonobankService.REQUEST_INTERVAL));
+        assertThat(service.dueConnections()).containsExactly(connection().getId());
     }
 }
