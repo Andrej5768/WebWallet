@@ -1,5 +1,6 @@
-# Production on top of docker-compose.yml: the backend image that CI built from master instead of a local build.
+# A server on top of docker-compose.yml: the backend image that CI built instead of a local build.
+# DEPLOY_REF is the branch of the server, master unless its .env or deploy.sh says dev (the staging server).
 services:
   backend:
     build: !reset null
-    image: ghcr.io/andrej5768/webwallet:master
+    image: ghcr.io/andrej5768/webwallet:${DEPLOY_REF:-master}
