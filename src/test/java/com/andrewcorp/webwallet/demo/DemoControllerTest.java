@@ -1,6 +1,9 @@
 package com.andrewcorp.webwallet.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -21,6 +24,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -132,6 +136,20 @@ class DemoControllerTest extends AbstractIntegrationTest {
         mockMvc.perform(asAndroid(startDemo()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.refreshToken").isString());
+    }
+
+    /** A visitor reads the address of the sandbox in the profile and can ask to reset its password. */
+    @Test
+    void noMailGoesToTheAddressOfASandbox() throws Exception {
+        String authorization =
+                bearer(tokens(mockMvc.perform(startDemo()).andReturn().getResponse()));
+        String email = (String) json(get("/api/v1/me").header("Authorization", authorization), 200)
+                .get("email");
+
+        mockMvc.perform(postJson("/api/v1/auth/forgot-password", Map.of("email", email)))
+                .andExpect(status().isAccepted());
+
+        verify(mailSender, never()).send(any(SimpleMailMessage.class));
     }
 
     @Test
