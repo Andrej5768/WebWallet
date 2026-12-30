@@ -1,7 +1,10 @@
-# Production reverse proxy: TLS, the API and the static build of the web client from one origin.
+# Reverse proxy of a server: TLS, the API and the static build of the web client from one origin.
 # deploy.sh installs it to /etc/caddy/Caddyfile and reloads Caddy when it changes.
-wallet.andrew-dev.org {
+# The staging server names its own host in SITE_HOST (a drop-in of caddy.service) and adds what only it needs,
+# such as a header that keeps it out of search engines, in /etc/caddy/site.d/; production has neither.
+{$SITE_HOST:wallet.andrew-dev.org} {
 	encode zstd gzip
+	import /etc/caddy/site.d/*.caddy
 
 	header {
 		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"

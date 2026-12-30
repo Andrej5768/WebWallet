@@ -39,6 +39,7 @@ public class DemoService {
     private final TokenService tokenService;
     private final DefaultCategories defaultCategories;
     private final DemoData demoData;
+    private final HeavyDemoData heavyDemoData;
     private final PasswordEncoder passwordEncoder;
     private final MessageSource messages;
     private final ApplicationEventPublisher events;
@@ -54,6 +55,7 @@ public class DemoService {
             TokenService tokenService,
             DefaultCategories defaultCategories,
             DemoData demoData,
+            HeavyDemoData heavyDemoData,
             PasswordEncoder passwordEncoder,
             MessageSource messages,
             ApplicationEventPublisher events,
@@ -65,6 +67,7 @@ public class DemoService {
         this.tokenService = tokenService;
         this.defaultCategories = defaultCategories;
         this.demoData = demoData;
+        this.heavyDemoData = heavyDemoData;
         this.passwordEncoder = passwordEncoder;
         this.messages = messages;
         this.events = events;
@@ -81,7 +84,8 @@ public class DemoService {
 
     /**
      * Opens a sandbox and starts its session. The user has a random password nobody knows and an address nobody
-     * can mail, so the only way in is the session started here; two-factor authentication is off.
+     * can mail, so the only way in is the session started here; two-factor authentication is off. The example data
+     * is that of the configured profile.
      */
     @Transactional
     public IssuedTokens start(Locale locale, String clientIp, ClientInfo.Kind client) {
@@ -105,7 +109,11 @@ public class DemoService {
         user.setDemoExpiresAt(clock.instant().plus(properties.ttl()));
         user = users.save(user);
         defaultCategories.create(user.getId(), userLocale);
-        demoData.fill(user.getId(), userLocale);
+        if (properties.profile() == AppProperties.DemoProfile.HEAVY) {
+            heavyDemoData.fill(user.getId(), userLocale);
+        } else {
+            demoData.fill(user.getId(), userLocale);
+        }
         return tokenService.issueTokens(user, client);
     }
 

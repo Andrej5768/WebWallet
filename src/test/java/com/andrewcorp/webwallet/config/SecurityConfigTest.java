@@ -34,7 +34,8 @@ class SecurityConfigTest {
                 new AppProperties.Telegram("", "", ""),
                 new AppProperties.Android(
                         1, 1, "https://play.google.com/store/apps/details?id=org.andrewdev.webwallet"),
-                new AppProperties.Demo(true, Duration.ofHours(24), 5, Duration.ofHours(1)));
+                new AppProperties.Demo(
+                        true, Duration.ofHours(24), 5, Duration.ofHours(1), AppProperties.DemoProfile.STANDARD));
     }
 
     @Test

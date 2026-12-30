@@ -1,5 +1,5 @@
 [Unit]
-Description=Deploy WebWallet from master
+Description=Deploy WebWallet from the branch of this server
 Wants=network-online.target
 After=network-online.target docker.service
 
@@ -8,8 +8,10 @@ Type=oneshot
 User=andre
 WorkingDirectory=/home/andre/WebWallet
 Environment=BACKUP_DIR=/home/andre/backups
+# The staging server sets dev in a drop-in (systemctl edit webwallet-deploy)
+Environment=DEPLOY_REF=master
 # The checkout is updated before the script starts, so a changed script is read whole
-ExecStartPre=/usr/bin/git fetch -q origin master
-ExecStartPre=/usr/bin/git reset -q --hard origin/master
+ExecStartPre=/usr/bin/git fetch -q origin ${DEPLOY_REF}
+ExecStartPre=/usr/bin/git reset -q --hard origin/${DEPLOY_REF}
 # Root for the site files, the Caddy config and Docker
 ExecStart=+/bin/sh deploy/deploy.sh

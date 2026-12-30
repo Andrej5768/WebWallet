@@ -1,11 +1,14 @@
 #!/bin/sh
-# Brings the server to the images CI built from master: the backend, the web client and the Caddy config.
-# Run as root by webwallet-deploy.service, after the service has updated the checkout to origin/master.
+# Brings the server to the images CI built from its branch: the backend, the web client and the Caddy config.
+# Run as root by webwallet-deploy.service, after the service has updated the checkout to that branch.
+# DEPLOY_REF names the branch and the tag of the images: master in production, dev on the staging server.
 set -eu
 cd "$(dirname "$0")/.."
 
-backend_image=ghcr.io/andrej5768/webwallet:master
-client_image=ghcr.io/andrej5768/webwalletclient:master
+# Exported for docker-compose.prod.yml, which names the backend image by the same variable
+export DEPLOY_REF="${DEPLOY_REF:-master}"
+backend_image=ghcr.io/andrej5768/webwallet:$DEPLOY_REF
+client_image=ghcr.io/andrej5768/webwalletclient:$DEPLOY_REF
 site=/srv/webwallet
 state=/var/lib/webwallet-deploy
 compose="docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml"

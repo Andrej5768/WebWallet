@@ -1,5 +1,5 @@
 [Unit]
-Description=Check master for a new WebWallet release every 2 minutes
+Description=Check the branch of this server for a new WebWallet build every 2 minutes
 
 [Timer]
 # By the clock, so a failed run is retried too
