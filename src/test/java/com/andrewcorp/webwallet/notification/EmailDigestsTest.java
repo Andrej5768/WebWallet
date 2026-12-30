@@ -112,6 +112,17 @@ class EmailDigestsTest extends AbstractIntegrationTest {
         verify(mailSender, never()).send(any(MimeMessage.class));
     }
 
+    /** Nobody reads the address of a sandbox, so a mail to it only comes back as undelivered. */
+    @Test
+    void aDemoSandboxGetsNoDigest() throws Exception {
+        at(2026, 10, 19, 9);
+        mockMvc.perform(post("/api/v1/auth/demo")).andExpect(status().isOk());
+
+        digests.send();
+
+        verify(mailSender, never()).send(any(MimeMessage.class));
+    }
+
     @Test
     void oneClickUnsubscribesAndTheLinkSubscribesAgain() throws Exception {
         expense(LocalDate.of(2026, 10, 3), 1500);

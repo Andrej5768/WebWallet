@@ -2,6 +2,7 @@ package com.andrewcorp.webwallet.mail;
 
 import com.andrewcorp.webwallet.common.util.Zones;
 import com.andrewcorp.webwallet.config.AppProperties;
+import com.andrewcorp.webwallet.demo.DemoService;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.concurrent.Executor;
@@ -45,6 +46,10 @@ public class AuthMailListener {
 
     @TransactionalEventListener(fallbackExecution = true)
     public void onAuthMail(AuthMailEvent event) {
+        // A visitor can ask to reset the password of a sandbox; the mail would only come back as undelivered
+        if (event.email().endsWith(DemoService.EMAIL_DOMAIN)) {
+            return;
+        }
         SimpleMailMessage mail = compose(event);
         try {
             mailExecutor.execute(() -> send(mail, event));

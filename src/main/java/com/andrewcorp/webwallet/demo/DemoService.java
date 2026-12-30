@@ -34,6 +34,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DemoService {
 
+    /** The made-up domain of the address of a sandbox: nobody reads it, so nothing is mailed to it. */
+    public static final String EMAIL_DOMAIN = "@demo.invalid";
+
     private final UserRepository users;
     private final UserTokenRepository userTokens;
     private final TokenService tokenService;
@@ -100,7 +103,7 @@ public class DemoService {
         String language = locale.getLanguage().equals("uk") ? "uk" : "en";
         Locale userLocale = Locale.forLanguageTag(language);
         User user = new User(
-                "demo-" + UUID.randomUUID() + "@demo.invalid",
+                "demo-" + UUID.randomUUID() + EMAIL_DOMAIN,
                 passwordEncoder.encode(TokenHasher.newToken()),
                 message("demo.name", userLocale),
                 null,

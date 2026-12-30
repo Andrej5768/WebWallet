@@ -41,7 +41,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * The email digest: the weekly and the monthly spending report by email, at the hour of the notifications of the
- * user. It is on by default for every confirmed address; each email can unsubscribe in one click.
+ * user. It is on by default for every confirmed address, except a demo sandbox; each email can unsubscribe in one
+ * click.
  */
 @Component
 public class EmailDigests {
@@ -102,6 +103,10 @@ public class EmailDigests {
         int hour = ZonedDateTime.now(clock.withZone(Zones.KYIV)).getHour();
         for (User user : users.findAll()) {
             if (!user.isEnabled() || !user.isEmailVerified() || user.getDeletionScheduledAt() != null) {
+                continue;
+            }
+            // The address of a sandbox is made up, and a mail to it comes back as undelivered
+            if (user.isDemo()) {
                 continue;
             }
             NotificationSettings settings = settingsService.of(user.getId());
