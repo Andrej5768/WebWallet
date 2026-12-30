@@ -1,6 +1,22 @@
 {
   "components" : {
     "schemas" : {
+      "AccountAmount" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "amount" : {
+            "type" : "number"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "accountId", "amount", "name" ],
+        "type" : "object"
+      },
       "AccountRequest" : {
         "properties" : {
           "archived" : {
@@ -1294,6 +1310,22 @@
         "required" : [ "email" ],
         "type" : "object"
       },
+      "EnvelopeAmount" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "categoryId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "categoryId", "name" ],
+        "type" : "object"
+      },
       "FopIncome" : {
         "properties" : {
           "accountId" : {
@@ -2478,6 +2510,9 @@
           "month" : {
             "type" : "string"
           },
+          "outsidePlan" : {
+            "$ref" : "#/components/schemas/OutsidePlan"
+          },
           "plannedIncome" : {
             "type" : "number"
           },
@@ -2494,7 +2529,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "activity", "assigned", "available", "categories", "currency", "income", "incomeCategories", "inflow", "month", "plannedIncome", "readyToAssign", "uncategorizedIncome", "unconvertedCurrencies" ],
+        "required" : [ "activity", "assigned", "available", "categories", "currency", "income", "incomeCategories", "inflow", "month", "outsidePlan", "plannedIncome", "readyToAssign", "uncategorizedIncome", "unconvertedCurrencies" ],
         "type" : "object"
       },
       "MonthSavings" : {
@@ -2766,6 +2801,25 @@
         "required" : [ "accountId", "amount", "autoCreate", "categoryId", "currency", "date", "name", "overdue", "payee", "recurringId", "status", "toAccountId", "toAmount", "transactionId", "type", "variableAmount" ],
         "type" : "object"
       },
+      "OffBudgetAccount" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "income" : {
+            "type" : "number"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "spending" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "accountId", "income", "name", "spending" ],
+        "type" : "object"
+      },
       "OperationEdit" : {
         "properties" : {
           "categoryId" : {
@@ -3011,6 +3065,54 @@
           }
         },
         "required" : [ "accountId", "amount", "cash", "comment", "currency", "date", "fee", "id", "instrumentId", "price", "quantity", "splitFrom", "splitTo", "symbol", "tax", "toAmount", "toCurrency", "type" ],
+        "type" : "object"
+      },
+      "OutsidePlan" : {
+        "properties" : {
+          "carriedOverspending" : {
+            "type" : "number"
+          },
+          "movedIn" : {
+            "type" : "number"
+          },
+          "movedInFrom" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AccountAmount"
+            },
+            "type" : "array"
+          },
+          "movedOut" : {
+            "type" : "number"
+          },
+          "movedOutTo" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AccountAmount"
+            },
+            "type" : "array"
+          },
+          "offBudgetAccounts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OffBudgetAccount"
+            },
+            "type" : "array"
+          },
+          "offBudgetIncome" : {
+            "type" : "number"
+          },
+          "offBudgetSpending" : {
+            "type" : "number"
+          },
+          "overspentEnvelopes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/EnvelopeAmount"
+            },
+            "type" : "array"
+          },
+          "uncategorizedSpending" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "carriedOverspending", "movedIn", "movedInFrom", "movedOut", "movedOutTo", "offBudgetAccounts", "offBudgetIncome", "offBudgetSpending", "overspentEnvelopes", "uncategorizedSpending" ],
         "type" : "object"
       },
       "OwnInstrumentRequest" : {
@@ -10137,7 +10239,7 @@
     },
     "/api/v1/transactions" : {
       "get" : {
-        "description" : "All given filters must match. q searches the payee name, the comment and the comments of splits, ignoring case; when it is a number (1284.50, 1284,50 or 1 284,50), transactions with this amount match too (the amount or, of a transfer, the received amount).",
+        "description" : "All given filters must match. q searches the payee name, the comment and the comments of splits, ignoring case; when it is a number (1284.50, 1284,50 or 1 284,50), transactions with this amount match too (the amount or, of a transfer, the received amount). uncategorized=true keeps expenses and incomes with a part without a category. inBudget keeps the transactions of accounts in the budget (true) or outside it (false).",
         "operationId" : "list",
         "parameters" : [ {
           "in" : "query",
@@ -10203,6 +10305,20 @@
             "maxLength" : 100,
             "minLength" : 0,
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "uncategorized",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "inBudget",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
           }
         }, {
           "in" : "query",

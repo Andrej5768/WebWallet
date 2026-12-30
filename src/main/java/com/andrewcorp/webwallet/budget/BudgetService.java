@@ -1,10 +1,15 @@
 package com.andrewcorp.webwallet.budget;
 
+import com.andrewcorp.webwallet.budget.BudgetDtos.AccountAmount;
 import com.andrewcorp.webwallet.budget.BudgetDtos.CategoryRow;
+import com.andrewcorp.webwallet.budget.BudgetDtos.EnvelopeAmount;
 import com.andrewcorp.webwallet.budget.BudgetDtos.IncomeRow;
 import com.andrewcorp.webwallet.budget.BudgetDtos.MonthResponse;
 import com.andrewcorp.webwallet.budget.BudgetDtos.MoveRequest;
+import com.andrewcorp.webwallet.budget.BudgetDtos.OffBudgetAccount;
+import com.andrewcorp.webwallet.budget.BudgetDtos.OutsidePlan;
 import com.andrewcorp.webwallet.budget.BudgetDtos.PlanEntry;
+import com.andrewcorp.webwallet.budget.BudgetRepository.AccountSplitRow;
 import com.andrewcorp.webwallet.budget.BudgetRepository.SplitRow;
 import com.andrewcorp.webwallet.budget.BudgetRepository.TransferRow;
 import com.andrewcorp.webwallet.common.error.ApiException;
@@ -19,6 +24,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -179,6 +185,14 @@ public class BudgetService {
         private final Map<Long, BigDecimal> receivedIncome = new HashMap<>();
         /** Income without a category in the requested month. */
         private BigDecimal uncategorizedIncome = BigDecimal.ZERO;
+        /** Transfers of the requested month out of the budget, by the account that received them. */
+        private final Map<Long, BigDecimal> movedOutTo = new HashMap<>();
+        /** Transfers of the requested month into the budget, by the account they came from. */
+        private final Map<Long, BigDecimal> movedInFrom = new HashMap<>();
+        /** Income and spending of the requested month on accounts outside the budget, by account. */
+        private final Map<Long, BigDecimal[]> offBudget = new HashMap<>();
+        /** Names of the accounts outside the budget met in the month. */
+        private final Map<Long, String> accountNames = new HashMap<>();
 
         Calculation(Long userId, YearMonth month, CurrencyConverter converter) {
             this.userId = userId;
@@ -191,6 +205,7 @@ public class BudgetService {
             loadAssignments();
             loadSplits(end);
             loadTransfers(end);
+            loadOffBudget(end);
             CategoryTree tree = categories.tree(userId);
             Set<Long> carryOver = carryOverCategories(tree);
 
@@ -202,15 +217,19 @@ public class BudgetService {
             Map<Long, BigDecimal> available = new HashMap<>();
             // Overspending of the envelopes at the end of the previous month, charged to this month's free money
             BigDecimal overspent = BigDecimal.ZERO;
+            Map<Long, BigDecimal> overspentEnvelopes = new HashMap<>();
             for (YearMonth current = months.first(); !current.isAfter(month); current = current.plusMonths(1)) {
                 if (!current.equals(months.first())) {
                     overspent = BigDecimal.ZERO;
+                    overspentEnvelopes.clear();
                     for (Map.Entry<Long, BigDecimal> entry : available.entrySet()) {
                         if (!carryOver.contains(entry.getKey())) {
                             // A plan is for its month only
                             entry.setValue(BigDecimal.ZERO);
                         } else if (entry.getValue().signum() < 0) {
                             overspent = overspent.add(entry.getValue());
+                            overspentEnvelopes.put(
+                                    entry.getKey(), entry.getValue().negate());
                             entry.setValue(BigDecimal.ZERO);
                         }
                     }
@@ -221,10 +240,51 @@ public class BudgetService {
                 activity.forEach((category, amount) -> available.merge(category, amount, BigDecimal::add));
             }
             BigDecimal inflow = inflowByMonth.getOrDefault(month, BigDecimal.ZERO);
-            BigDecimal readyToAssign = inflow.add(uncategorizedByMonth.getOrDefault(month, BigDecimal.ZERO))
+            BigDecimal uncategorized = uncategorizedByMonth.getOrDefault(month, BigDecimal.ZERO);
+            BigDecimal readyToAssign = inflow.add(uncategorized)
                     .subtract(sum(assignedByMonth.getOrDefault(month, Map.of())))
                     .add(overspent);
-            return response(tree, readyToAssign, inflow, available);
+            List<EnvelopeAmount> envelopes = overspentEnvelopes.entrySet().stream()
+                    .map(entry -> new EnvelopeAmount(entry.getKey(), tree.name(entry.getKey()), entry.getValue()))
+                    .sorted(Comparator.comparing(EnvelopeAmount::amount)
+                            .reversed()
+                            .thenComparing(EnvelopeAmount::name))
+                    .toList();
+            return response(tree, readyToAssign, inflow, available, outsidePlan(uncategorized.negate(), envelopes));
+        }
+
+        /** The terms of the free money that are in no category, and what the budget leaves out altogether. */
+        private OutsidePlan outsidePlan(BigDecimal uncategorizedSpending, List<EnvelopeAmount> envelopes) {
+            List<OffBudgetAccount> accounts = offBudget.entrySet().stream()
+                    .map(entry -> new OffBudgetAccount(
+                            entry.getKey(), accountNames.get(entry.getKey()), entry.getValue()[0], entry.getValue()[1]))
+                    .filter(account ->
+                            account.income().signum() != 0 || account.spending().signum() != 0)
+                    .sorted(Comparator.comparing((OffBudgetAccount account) ->
+                                    account.income().add(account.spending()))
+                            .reversed()
+                            .thenComparing(OffBudgetAccount::name))
+                    .toList();
+            return new OutsidePlan(
+                    uncategorizedSpending,
+                    sum(movedOutTo),
+                    accountAmounts(movedOutTo),
+                    sum(movedInFrom),
+                    accountAmounts(movedInFrom),
+                    sum(envelopes, EnvelopeAmount::amount),
+                    envelopes,
+                    sum(accounts, OffBudgetAccount::income),
+                    sum(accounts, OffBudgetAccount::spending),
+                    accounts);
+        }
+
+        private List<AccountAmount> accountAmounts(Map<Long, BigDecimal> amounts) {
+            return amounts.entrySet().stream()
+                    .map(entry -> new AccountAmount(entry.getKey(), accountNames.get(entry.getKey()), entry.getValue()))
+                    .sorted(Comparator.comparing(AccountAmount::amount)
+                            .reversed()
+                            .thenComparing(AccountAmount::name))
+                    .toList();
         }
 
         private Set<Long> carryOverCategories(CategoryTree tree) {
@@ -281,17 +341,42 @@ public class BudgetService {
 
         private void loadTransfers(LocalDate end) {
             for (TransferRow row : budget.findBudgetBoundaryTransfers(userId, end, TransactionType.TRANSFER)) {
-                BigDecimal amount = row.getFromBudget()
-                        ? converter
-                                .convert(row.getAmount(), row.getCurrency(), row.getDate())
-                                .negate()
+                boolean out = row.getFromBudget();
+                BigDecimal amount = out
+                        ? converter.convert(row.getAmount(), row.getCurrency(), row.getDate())
                         : converter.convert(row.getToAmount(), row.getToCurrency(), row.getDate());
-                inflowByMonth.merge(YearMonth.from(row.getDate()), amount, BigDecimal::add);
+                inflowByMonth.merge(YearMonth.from(row.getDate()), out ? amount.negate() : amount, BigDecimal::add);
+                if (YearMonth.from(row.getDate()).equals(month)) {
+                    // The account outside the budget is the other end of the transfer
+                    Long other = out ? row.getToAccountId() : row.getAccountId();
+                    accountNames.put(other, out ? row.getToAccountName() : row.getAccountName());
+                    (out ? movedOutTo : movedInFrom).merge(other, amount, BigDecimal::add);
+                }
+            }
+        }
+
+        /** Income and spending outside the budget, with the sign and the kind the income and expense report uses. */
+        private void loadOffBudget(LocalDate end) {
+            for (AccountSplitRow row :
+                    budget.findOffBudgetSplitsBetween(userId, month.atDay(1), end, TransactionType.TRANSFER)) {
+                BigDecimal amount = converter.convert(row.getAmount(), row.getCurrency(), row.getDate());
+                boolean incomeType = row.getType() == TransactionType.INCOME;
+                boolean incomeKind = row.getKind() != null ? row.getKind() == CategoryKind.INCOME : incomeType;
+                BigDecimal[] totals = offBudget.computeIfAbsent(
+                        row.getAccountId(), id -> new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO});
+                int index = incomeKind ? 0 : 1;
+                // A refund in an expense category lowers the spending, as in the report
+                totals[index] = totals[index].add(incomeType == incomeKind ? amount : amount.negate());
+                accountNames.put(row.getAccountId(), row.getAccountName());
             }
         }
 
         private MonthResponse response(
-                CategoryTree tree, BigDecimal readyToAssign, BigDecimal inflow, Map<Long, BigDecimal> available) {
+                CategoryTree tree,
+                BigDecimal readyToAssign,
+                BigDecimal inflow,
+                Map<Long, BigDecimal> available,
+                OutsidePlan outsidePlan) {
             Map<Long, BigDecimal> assigned = assignedByMonth.getOrDefault(month, Map.of());
             Map<Long, BigDecimal> activity = activityByMonth.getOrDefault(month, Map.of());
             List<CategoryRow> rows = new ArrayList<>();
@@ -319,7 +404,8 @@ public class BudgetService {
                     sum(incomeRows, IncomeRow::received).add(uncategorizedIncome),
                     uncategorizedIncome,
                     incomeRows,
-                    converter.unconverted());
+                    converter.unconverted(),
+                    outsidePlan);
         }
 
         private List<IncomeRow> incomeRows(CategoryTree tree) {

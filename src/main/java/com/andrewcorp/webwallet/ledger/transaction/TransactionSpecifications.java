@@ -61,6 +61,18 @@ final class TransactionSpecifications {
             if (filter.tagId() != null) {
                 predicates.add(cb.equal(root.join("tags").get("id"), filter.tagId()));
             }
+            if (Boolean.TRUE.equals(filter.uncategorized())) {
+                Subquery<Long> bare = query.subquery(Long.class);
+                Root<TransactionSplit> part = bare.from(TransactionSplit.class);
+                bare.select(part.get("id"))
+                        .where(cb.equal(part.get("transaction"), root), cb.isNull(part.get("category")));
+                predicates.add(cb.exists(bare));
+                predicates.add(cb.notEqual(root.get("type"), TransactionType.TRANSFER));
+                predicates.add(cb.isFalse(root.get("adjustment")));
+            }
+            if (filter.inBudget() != null) {
+                predicates.add(cb.equal(root.get("account").get("inBudget"), filter.inBudget()));
+            }
             if (filter.q() != null && !filter.q().isBlank()) {
                 predicates.add(search(filter.q().trim(), root, query, cb));
             }

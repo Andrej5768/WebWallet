@@ -66,6 +66,7 @@ public final class BudgetDtos {
      * @param income        income received on the budget accounts in the month, with and without a category
      * @param uncategorizedIncome  the part of {@code income} without a category
      * @param incomeCategories     income categories as a tree; a parent row includes its subcategories
+     * @param outsidePlan   the money of the month that is in no category of the plan
      */
     public record MonthResponse(
             YearMonth month,
@@ -80,7 +81,46 @@ public final class BudgetDtos {
             BigDecimal income,
             BigDecimal uncategorizedIncome,
             List<IncomeRow> incomeCategories,
-            List<String> unconvertedCurrencies) {}
+            List<String> unconvertedCurrencies,
+            OutsidePlan outsidePlan) {}
+
+    /**
+     * The money of a month that is in no category of the plan, in the base currency; every sum is positive. With it
+     * the free money can be counted from what the month shows: {@code readyToAssign = income - movedOut + movedIn -
+     * assigned - uncategorizedSpending - carriedOverspending}.
+     *
+     * @param uncategorizedSpending expenses of the budget accounts without an expense category
+     * @param movedOut              transfers from budget accounts to accounts outside the budget
+     * @param movedOutTo            {@code movedOut} per account that received the money, the largest first
+     * @param movedIn               transfers from accounts outside the budget to budget accounts
+     * @param movedInFrom           {@code movedIn} per account the money came from, the largest first
+     * @param carriedOverspending   overspending of the envelopes with carry-over at the end of the previous month
+     * @param overspentEnvelopes    {@code carriedOverspending} per envelope, the largest first
+     * @param offBudgetIncome       income on accounts outside the budget, as the income and expense report counts
+     *                              it; the budget leaves it out
+     * @param offBudgetSpending     spending on accounts outside the budget, as that report counts it
+     * @param offBudgetAccounts     the accounts outside the budget with income or spending in the month
+     */
+    public record OutsidePlan(
+            BigDecimal uncategorizedSpending,
+            BigDecimal movedOut,
+            List<AccountAmount> movedOutTo,
+            BigDecimal movedIn,
+            List<AccountAmount> movedInFrom,
+            BigDecimal carriedOverspending,
+            List<EnvelopeAmount> overspentEnvelopes,
+            BigDecimal offBudgetIncome,
+            BigDecimal offBudgetSpending,
+            List<OffBudgetAccount> offBudgetAccounts) {}
+
+    /** A sum of the month that belongs to one account outside the budget. */
+    public record AccountAmount(Long accountId, String name, BigDecimal amount) {}
+
+    /** The overspending an envelope with carry-over brought into the month. */
+    public record EnvelopeAmount(Long categoryId, String name, BigDecimal amount) {}
+
+    /** Income and spending of the month on one account outside the budget. */
+    public record OffBudgetAccount(Long accountId, String name, BigDecimal income, BigDecimal spending) {}
 
     /**
      * Plan and income of an income category in the month. The values of a parent include its subcategories, the
