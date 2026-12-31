@@ -214,6 +214,70 @@ class BudgetControllerTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void theMoneyOutsideThePlanClosesTheSumOfTheFreeMoney() throws Exception {
+        Long broker = account("Broker", "INVESTMENT", "UAH", 0);
+        carryOver(transport, "Transport", null);
+        // September leaves an envelope overspent by 30
+        assign("2026-09", transport, 100);
+        transaction("EXPENSE", "2026-09-10", card, 130, transport);
+
+        transaction("INCOME", "2026-10-01", card, 10000, salary);
+        assign("2026-10", groceries, 1000);
+        transaction("EXPENSE", "2026-10-02", card, 300, groceries);
+        transaction("EXPENSE", "2026-10-03", card, 151, null);
+        transfer("2026-10-04", card, deposit, 2000);
+        transfer("2026-10-05", card, broker, 700);
+        transfer("2026-10-06", deposit, cash, 500);
+        // Outside the budget: interest, a fee and a refund of a part of it
+        transaction("INCOME", "2026-10-07", deposit, 40, null);
+        transaction("EXPENSE", "2026-10-08", deposit, 15, groceries);
+        transaction("INCOME", "2026-10-09", deposit, 5, groceries);
+        // Another month does not count
+        transfer("2026-11-01", card, deposit, 9999);
+
+        Map<String, Object> october = month("2026-10");
+        Map<String, Object> outside = (Map<String, Object>) october.get("outsidePlan");
+
+        assertThat(amount(outside, "uncategorizedSpending")).isEqualByComparingTo("151");
+        assertThat(amount(outside, "movedOut")).isEqualByComparingTo("2700");
+        assertThat(amount(outside, "movedIn")).isEqualByComparingTo("500");
+        assertThat(amount(outside, "carriedOverspending")).isEqualByComparingTo("30");
+        assertThat(amount(outside, "offBudgetIncome")).isEqualByComparingTo("40");
+        assertThat(amount(outside, "offBudgetSpending")).isEqualByComparingTo("10");
+
+        List<Map<String, Object>> movedOutTo = (List<Map<String, Object>>) outside.get("movedOutTo");
+        assertThat(movedOutTo).extracting(row -> row.get("name")).containsExactly("Deposit", "Broker");
+        assertThat(amount(movedOutTo.get(0), "amount")).isEqualByComparingTo("2000");
+        assertThat(((Number) movedOutTo.get(1).get("accountId")).longValue()).isEqualTo(broker);
+        List<Map<String, Object>> movedInFrom = (List<Map<String, Object>>) outside.get("movedInFrom");
+        assertThat(movedInFrom).extracting(row -> row.get("name")).containsExactly("Deposit");
+        List<Map<String, Object>> envelopes = (List<Map<String, Object>>) outside.get("overspentEnvelopes");
+        assertThat(envelopes).extracting(row -> row.get("name")).containsExactly("Transport");
+        assertThat(amount(envelopes.get(0), "amount")).isEqualByComparingTo("30");
+        List<Map<String, Object>> accounts = (List<Map<String, Object>>) outside.get("offBudgetAccounts");
+        assertThat(accounts).extracting(row -> row.get("name")).containsExactly("Deposit");
+        assertThat(amount(accounts.get(0), "income")).isEqualByComparingTo("40");
+        assertThat(amount(accounts.get(0), "spending")).isEqualByComparingTo("10");
+
+        // Every term of the free money is in the answer
+        BigDecimal counted = amount(october, "income")
+                .subtract(amount(outside, "movedOut"))
+                .add(amount(outside, "movedIn"))
+                .subtract(amount(october, "assigned"))
+                .subtract(amount(outside, "uncategorizedSpending"))
+                .subtract(amount(outside, "carriedOverspending"));
+        assertThat(amount(october, "readyToAssign"))
+                .isEqualByComparingTo("6619")
+                .isEqualByComparingTo(counted);
+
+        // A month with nothing outside the plan has zeros and empty lists, not nulls
+        Map<String, Object> empty = (Map<String, Object>) month("2026-08").get("outsidePlan");
+        assertThat(amount(empty, "movedOut")).isEqualByComparingTo("0");
+        assertThat((List<Object>) empty.get("offBudgetAccounts")).isEmpty();
+    }
+
+    @Test
     void foreignCurrencyIsConvertedAtTheRateOfTheDay() throws Exception {
         rates.save(new ExchangeRate("USD", LocalDate.of(2026, 10, 7), new BigDecimal("41.5")));
         Long dollars = account("Dollars", "CASH", "USD", 0);

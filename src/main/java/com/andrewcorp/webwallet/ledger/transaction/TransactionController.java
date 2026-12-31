@@ -48,7 +48,9 @@ public class TransactionController {
             summary = "List transactions, newest first",
             description = "All given filters must match. q searches the payee name, the comment and the comments of"
                     + " splits, ignoring case; when it is a number (1284.50, 1284,50 or 1 284,50), transactions with"
-                    + " this amount match too (the amount or, of a transfer, the received amount).")
+                    + " this amount match too (the amount or, of a transfer, the received amount)."
+                    + " uncategorized=true keeps expenses and incomes with a part without a category. inBudget keeps"
+                    + " the transactions of accounts in the budget (true) or outside it (false).")
     @GetMapping
     public PageResponse<TransactionResponse> list(
             @CurrentUserId Long userId,
@@ -60,9 +62,12 @@ public class TransactionController {
             @RequestParam(required = false) Long payeeId,
             @RequestParam(required = false) Long tagId,
             @RequestParam(required = false) @Size(max = 100) String q,
+            @RequestParam(required = false) Boolean uncategorized,
+            @RequestParam(required = false) Boolean inBudget,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "50") @Min(1) @Max(200) int size) {
-        TransactionFilter filter = new TransactionFilter(from, to, accountId, categoryId, type, payeeId, tagId, q);
+        TransactionFilter filter = new TransactionFilter(
+                from, to, accountId, categoryId, type, payeeId, tagId, q, uncategorized, inBudget);
         return PageResponse.of(
                 transactionService.list(userId, filter, PageRequest.of(page, size, NEWEST_FIRST)), t -> t);
     }

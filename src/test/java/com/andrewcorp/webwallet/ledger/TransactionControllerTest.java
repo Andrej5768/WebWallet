@@ -665,6 +665,27 @@ class TransactionControllerTest extends AbstractIntegrationTest {
         assertThat(balance(card)).isEqualTo(900);
     }
 
+    @Test
+    void theListIsFilteredByAMissingCategoryAndByTheBudgetOfTheAccount() throws Exception {
+        Long deposit = account("Deposit", "DEPOSIT", "UAH", 0);
+        Map<String, Object> categorized = expense(card, 10);
+        categorized.put("categoryId", food);
+        Long withCategory = id(json(postJson("/api/v1/transactions", categorized, auth), 201));
+        Long bare = id(json(postJson("/api/v1/transactions", expense(card, 20), auth), 201));
+        Long bareOutside = id(json(postJson("/api/v1/transactions", expense(deposit, 30), auth), 201));
+        Map<String, Object> transfer = expense(card, 40);
+        transfer.put("type", "TRANSFER");
+        transfer.put("toAccountId", deposit);
+        Long moved = id(json(postJson("/api/v1/transactions", transfer, auth), 201));
+
+        // A transfer has no category and is not "without a category"
+        assertThat(ids("uncategorized=true")).containsExactlyInAnyOrder(bare, bareOutside);
+        assertThat(ids("uncategorized=true&inBudget=true")).containsExactly(bare);
+        assertThat(ids("inBudget=false")).containsExactly(bareOutside);
+        assertThat(ids("inBudget=true")).containsExactlyInAnyOrder(withCategory, bare, moved);
+        assertThat(ids("uncategorized=false")).hasSize(4);
+    }
+
     @SuppressWarnings("unchecked")
     private List<Long> ids(String query) throws Exception {
         Map<String, Object> page = json(get("/api/v1/transactions?" + query).header("Authorization", auth), 200);
